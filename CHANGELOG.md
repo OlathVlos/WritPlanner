@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-11-29
+- New **My writs** page: every writ in your bags or bank, read automatically (nothing to type in), in route order by continent and zone. Each one shows its rep, the item to hand in (and whether you have it), who takes it and where, the danger level for your level, and what the item still costs.
+- Writs or items in your bank are marked "in bank" so you know to take them out first. Plans and the checklist still go by your bags.
+- Totals for rep waiting and items still to buy, with notes for spare copies, writs already handed in today and writs that give no rep for your faction.
+- Waypoints for every writ on the page (TomTom, or a map pin at the first one without it) and a one-click Auctionator list for the missing items.
+- Writ tooltips also show how many writs and items are in your bank.
+
 ## 1.0.0 — 2026-11-26
 - First release for WoW Forever (Interface 16001).
 - Plan your run: cheapest gold per rep within your budget, rep target (dropdown: next standing, 250–5000, or no target) and level. Faction, rep and prices follow your character automatically.

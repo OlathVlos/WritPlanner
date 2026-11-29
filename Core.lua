@@ -45,14 +45,16 @@ end
 ---------------------------------------------------------------------------
 -- Game API wrappers (all guarded so a missing API never throws)
 ---------------------------------------------------------------------------
-local function ItemCount(id)
+-- bank = true also counts the bank, reagent bank and warband bank (the game remembers them after a bank visit)
+local function ItemCount(id, bank)
   if not id then return 0 end
+  bank = bank and true or false
   if C_Item and C_Item.GetItemCount then
-    local ok, n = pcall(C_Item.GetItemCount, id, false)
+    local ok, n = pcall(C_Item.GetItemCount, id, bank, false, bank, bank)
     if ok and n then return n end
   end
   if GetItemCount then
-    local ok, n = pcall(GetItemCount, id, false)
+    local ok, n = pcall(GetItemCount, id, bank, false, bank)
     if ok and n then return n end
   end
   return 0
@@ -209,6 +211,8 @@ function ns.Refresh()
   for _, w in ipairs(ns.list) do
     w.haveWrit = ItemCount(w.wid)
     w.haveItem = ItemCount(w.iid)
+    w.bankWrit = max(0, ItemCount(w.wid, true) - w.haveWrit) -- My writs page only; plans use bags
+    w.bankItem = max(0, ItemCount(w.iid, true) - w.haveItem)
     w.done = QuestDone(w.qid)
     w.pItem, w.sItem = ns.Price(w, false)
     w.pWrit, w.sWrit = ns.Price(w, true)
@@ -710,6 +714,63 @@ function ns.WaypointRun()
 end
 
 ---------------------------------------------------------------------------
+-- My writs: writ items already in the player's bags or bank (read automatically, nothing to enter)
+---------------------------------------------------------------------------
+local CONT_ORDER = { ["Eastern Kingdoms"] = 1, Kalimdor = 2, ["New Forever zones"] = 3 }
+-- Returns the writs in the bags or bank in route order (continent, zone, name) plus a summary.
+function ns.OwnedWrits()
+  local out, s = {}, { writs = 0, copies = 0, spares = 0, rep = 0, doneToday = 0, otherFaction = 0, buy = 0, unpriced = 0, ready = 0, inBank = 0 }
+  for _, w in ipairs(ns.list) do
+    local n = (w.haveWrit or 0) + (w.bankWrit or 0)
+    if n >= 1 then
+      tinsert(out, w)
+      s.writs, s.copies, s.spares = s.writs + 1, s.copies + n, s.spares + (n - 1)
+      if (w.haveWrit or 0) == 0 then s.inBank = s.inBank + 1 end
+      local need = max(0, (w.qty or 1) - (w.haveItem or 0) - (w.bankItem or 0))
+      if need > 0 then
+        if w.pItem then s.buy = s.buy + w.pItem * need else s.unpriced = s.unpriced + 1 end
+      end
+      if w.done then s.doneToday = s.doneToday + 1
+      elseif not w.factionOk then s.otherFaction = s.otherFaction + 1
+      else
+        s.rep = s.rep + (w.rep or 0) -- one hand-in per named writ per day
+        if need == 0 then s.ready = s.ready + 1 end
+      end
+    end
+  end
+  sort(out, function(a, b)
+    local ca, cb = CONT_ORDER[a.cont] or 4, CONT_ORDER[b.cont] or 4
+    if ca ~= cb then return ca < cb end
+    local za, zb = a.zone or "~", b.zone or "~"
+    if za ~= zb then return za < zb end
+    return a.name < b.name
+  end)
+  return out, s
+end
+
+-- Items still to buy for the writs in the bags (for an Auctionator list)
+function ns.OwnedNeeds(list)
+  local out = {}
+  for _, w in ipairs(list) do
+    local need = max(0, (w.qty or 1) - (w.haveItem or 0) - (w.bankItem or 0))
+    if need > 0 and not w.done then tinsert(out, { name = w.item, id = w.iid, qty = need, price = w.pItem, w = w }) end
+  end
+  return out
+end
+
+-- Waypoints for a list of writs: all of them with TomTom, otherwise one map pin at the first.
+function ns.WaypointWrits(list)
+  local n = 0
+  for _, w in ipairs(list) do
+    if not w.done and w.map then
+      if not tomtomReady() then return ns.Waypoint(w) and 1 or 0, false end
+      if ns.Waypoint(w, true) then n = n + 1 end
+    end
+  end
+  return n, tomtomReady() and true or false
+end
+
+---------------------------------------------------------------------------
 -- Formatting
 ---------------------------------------------------------------------------
 function ns.Money(c)
@@ -785,6 +846,7 @@ end)
 
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")
-for _, e in ipairs({ "BAG_UPDATE_DELAYED", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE" }) do
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "QUEST_TURNED_IN", "PLAYER_LEVEL_UP", "UPDATE_FACTION", "CURRENCY_DISPLAY_UPDATE",
+                    "BANKFRAME_OPENED", "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED" }) do
   pcall(ev.RegisterEvent, ev, e) -- guarded: an unknown event on this client must not throw
 end

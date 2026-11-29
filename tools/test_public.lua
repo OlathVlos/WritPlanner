@@ -44,7 +44,8 @@ UnitLevel = function() return 38 end
 GetQuestResetTime = function() return 3600 end
 GetCursorPosition = function() return 0, 0 end
 BAGS = {}
-C_Item = { GetItemCount = function(id) return BAGS[id] or 0 end, GetItemNameByID = function() return nil end }
+BANK = {}
+C_Item = { GetItemCount = function(id, bank) return (BAGS[id] or 0) + (bank and BANK[id] or 0) end, GetItemNameByID = function() return nil end }
 DONE = {}
 C_QuestLog = { IsQuestFlaggedCompleted = function(q) return DONE[q] or false end }
 C_Reputation = { GetFactionDataByID = function(id) return { name = "Durotar Supply and Logistics", currentStanding = 4200, currentReactionThreshold = 3000, nextReactionThreshold = 9000, reaction = 5 } end }
@@ -78,8 +79,13 @@ assert(n > 0 and rep >= 1000 and spent == 0)
 local prev = 999; for _, q in ipairs(ns.char.run) do local r = ns.byQid[q].rep; assert(r <= prev, "highest rep first"); prev = r end
 C_Reputation.GetFactionDataByID = function() return { name = "D", currentStanding = 2000, currentReactionThreshold = 0, nextReactionThreshold = 3000, reaction = 4 } end
 local res = ns.ExaltedPlan(nil); print("rep-only exalted days:", #res.days, "total cost", res.total); assert(res.complete and res.total == 0)
-for _, p in ipairs({ "plan", "exalted", "favor", "all", "shop", "settings", "plan" }) do ns.ShowPage(p) end
+for _, p in ipairs({ "plan", "exalted", "favor", "owned", "all", "shop", "settings", "plan" }) do ns.ShowPage(p) end
 ns.OpenExDay(1); ns.ShowPage("exalted")
+-- My writs with no prices anywhere: still lists the writs, items show as unpriced
+local mw = ns.list[1]; BAGS[mw.wid] = 1; ns.dirty = true; ns.ShowPage("owned")
+assert(#ns.lastOwned == 1 and ns.lastOwnedSummary.rep == mw.rep, "my writs in rep-only mode")
+assert(ns.lastOwnedSummary.buy == 0 and ns.lastOwnedSummary.unpriced == ((mw.qty or 1) > 0 and 1 or 0), "unpriced items counted")
+BAGS[mw.wid] = nil; ns.dirty = true; ns.ShowPage("owned"); assert(#ns.lastOwned == 0)
 -- installing a price addon later switches to normal pricing
 GoldScoutPricesData = { markets = { ["X-Horde"] = { items = { [3391] = { 700, 3 }, [264011] = { 5000, 2 } } } } }
 ns.dirty = true; ns.Refresh(); assert(not ns.repOnly and ns.byQid[94004].cost == 5700, "prices appear with GoldScout")

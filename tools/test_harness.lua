@@ -44,7 +44,8 @@ UnitLevel = function() return 38 end
 GetQuestResetTime = function() return 3600 end
 GetCursorPosition = function() return 0, 0 end
 BAGS = {}
-C_Item = { GetItemCount = function(id) return BAGS[id] or 0 end, GetItemNameByID = function() return nil end }
+BANK = {}
+C_Item = { GetItemCount = function(id, bank) return (BAGS[id] or 0) + (bank and BANK[id] or 0) end, GetItemNameByID = function() return nil end }
 DONE = {}
 C_QuestLog = { IsQuestFlaggedCompleted = function(q) return DONE[q] or false end }
 C_Reputation = { GetFactionDataByID = function(id) return { name = "Durotar Supply and Logistics", currentStanding = 4200, currentReactionThreshold = 3000, nextReactionThreshold = 9000, reaction = 5 } end }
@@ -328,3 +329,63 @@ Auctionator = { API = { v1 = { ConvertToSearchString = function(c, t) return t.s
 local ok, m = ns.SendListToAuctionator("Writ Planner Favor", ns.FavorNeeds(ns.lastFavorPlan)); print(m); assert(ok)
 ns.char.favorGoal = 10; ns.ShowPage("favor") -- already enough
 print("FAVOR TESTS PASSED")
+
+-- My writs page: writs in the bags, route order, totals, buttons
+for k in pairs(BAGS) do BAGS[k] = nil end
+for k in pairs(DONE) do DONE[k] = nil end
+ns.dirty = true; ns.ShowPage("owned")
+assert(#ns.lastOwned == 0, "empty bags -> empty list")
+local ek, kal, other
+for _, w in ipairs(ns.list) do
+  if w.cont == "Kalimdor" and not w.only and not kal then kal = w
+  elseif w.cont == "Eastern Kingdoms" and not w.only and not ek then ek = w end
+end
+for _, w in ipairs(ns.list) do if w.only and w.only ~= "Horde" then other = w; break end end
+assert(ek and kal and other, "test writs found")
+BAGS[kal.wid] = 2                         -- two copies, no items
+BAGS[ek.wid] = 1; BAGS[ek.iid] = ek.qty or 1   -- ready to hand in
+BAGS[other.wid] = 1                       -- Alliance-only rep for a Horde player
+ns.dirty = true; ns.ShowPage("owned")
+local l, s = ns.lastOwned, ns.lastOwnedSummary
+assert(#l == 3 and s.writs == 3 and s.copies == 4 and s.spares == 1, "counts")
+assert(l[1] == ek and l[2] == kal and l[3] == other, "route order: Eastern Kingdoms, Kalimdor, then unknown")
+assert(s.otherFaction == 1, "other faction counted")
+assert(s.rep == ek.rep + kal.rep, "rep only for own-faction writs")
+assert(s.ready == 1, "one ready")
+local needs = ns.OwnedNeeds(l)
+for _, e in ipairs(needs) do assert(e.id ~= ek.iid, "items in bags are not bought") end
+assert(s.buy > 0, "priced items to buy")
+-- done today: no rep counted, not in needs
+DONE[kal.qid] = true; ns.dirty = true; ns.ShowPage("owned")
+s = ns.lastOwnedSummary
+assert(s.doneToday == 1 and s.rep == ek.rep, "done today excluded")
+for _, e in ipairs(ns.OwnedNeeds(ns.lastOwned)) do assert(e.id ~= kal.iid, "done writ not bought") end
+DONE[kal.qid] = nil; ns.dirty = true; ns.ShowPage("owned")
+-- buttons
+local savedTT = TomTom
+TomTom = { IsCrazyArrowEmpty = function() end, AddWaypoint = function(self, m, x, y, o) WP = (WP or 0) + 1; assert(x <= 1 and y <= 1 and o.title) end }
+WP = 0; local n, multi = ns.WaypointWrits(ns.lastOwned); assert(multi and n == WP and n >= 2, "tomtom waypoints")
+TomTom = nil; C_Map = { SetUserWaypoint = function() PIN = (PIN or 0) + 1 end }; UiMapPoint = { CreateFromCoordinates = function() return {} end }
+PIN = 0; n, multi = ns.WaypointWrits(ns.lastOwned); assert(not multi and n == 1 and PIN == 1, "one map pin without TomTom")
+TomTom, C_Map, UiMapPoint = savedTT, nil, nil
+SHOP = nil
+Auctionator = { API = { v1 = { ConvertToSearchString = function(c, t) return t.searchString .. "|" .. t.quantity end, CreateShoppingList = function(c, nm, terms) SHOP = { nm, terms } end } } }
+local ok2 = ns.SendListToAuctionator("Writ Planner My writs", ns.OwnedNeeds(ns.lastOwned)); assert(ok2 and SHOP and #SHOP[2] >= 1, "auctionator list")
+-- other modes and factions render
+for i = 1, 3 do WritPlannerCharDB.mode = ({ "both", "item", "writ" })[i]; ns.dirty = true; ns.ShowPage("owned") end
+-- bank: writs and items in the bank are listed (marked), but plans still use bags only
+for k in pairs(BAGS) do BAGS[k] = nil end
+local bwr = kal; BANK[bwr.wid] = 1; BANK[bwr.iid] = bwr.qty or 1
+ns.dirty = true; ns.ShowPage("owned")
+s = ns.lastOwnedSummary
+assert(#ns.lastOwned == 1 and s.inBank == 1 and s.buy == 0 and s.ready == 1, "bank writ listed with its bank item")
+assert(bwr.haveWrit == 0 and bwr.bankWrit == 1 and bwr.cost ~= nil and bwr.cost > 0, "plans still buy what is only in the bank")
+assert(#ns.OwnedNeeds(ns.lastOwned) == 0, "bank item not bought")
+BANK[bwr.iid] = nil; ns.dirty = true; ns.ShowPage("owned")
+assert(#ns.OwnedNeeds(ns.lastOwned) == 1, "missing item bought")
+BAGS[bwr.wid] = 1; ns.dirty = true; ns.ShowPage("owned")
+assert(#ns.lastOwned == 1 and ns.lastOwnedSummary.copies == 2 and ns.lastOwnedSummary.inBank == 0, "bags + bank copies")
+for k in pairs(BANK) do BANK[k] = nil end
+for k in pairs(BAGS) do BAGS[k] = nil end
+ns.dirty = true; ns.ShowPage("owned"); assert(#ns.lastOwned == 0)
+print("MY WRITS TESTS PASSED")

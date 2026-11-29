@@ -83,6 +83,7 @@ local function WritTooltip(w, tt)
   local li, lw = ns.ListedQty(w.iid), ns.ListedQty(w.wid)
   if li or lw then tt:AddDoubleLine("Listed on AH", ("item %s · writ %s"):format(li or "?", lw or "?"), 0.78, 0.72, 0.67, 1, 1, 1) end
   tt:AddDoubleLine("In bags", ("writ %d · item %d"):format(w.haveWrit or 0, w.haveItem or 0), 0.78, 0.72, 0.67, 1, 1, 1)
+  if (w.bankWrit or 0) + (w.bankItem or 0) > 0 then tt:AddDoubleLine("In bank", ("writ %d · item %d"):format(w.bankWrit or 0, w.bankItem or 0), 0.78, 0.72, 0.67, 1, 1, 1) end
   if not w.factionOk then tt:AddLine("Game data lists rep for " .. w.only .. " only", 1, 0.3, 0.3) end
   if w.done then tt:AddLine("Turned in today", 0.36, 0.79, 0.42) end
   if (w.haveWrit or 0) > 1 then
@@ -199,7 +200,7 @@ local function ShowPage(key)
 end
 
 ns.ShowPage = function(k) ShowPage(k) end
-local NAV = { { "plan", "Plan your run" }, { "exalted", "Road to Exalted" }, { "favor", "Merchant's Favor" }, { "all", "Find writs" }, { "shop", "Shopping list" }, { "settings", "Settings" } }
+local NAV = { { "plan", "Plan your run" }, { "exalted", "Road to Exalted" }, { "favor", "Merchant's Favor" }, { "owned", "My writs" }, { "all", "Find writs" }, { "shop", "Shopping list" }, { "settings", "Settings" } }
 for i, n in ipairs(NAV) do
   local b = CreateFrame("Button", nil, nav)
   b:SetSize(NAVW - 8, 26)
@@ -1202,6 +1203,96 @@ local function UpdateFavor()
 end
 
 ---------------------------------------------------------------------------
+-- Page: My writs (writs already in your bags or bank, in route order)
+---------------------------------------------------------------------------
+local O = pages.owned
+local ownHead = Text(O, "GameFontHighlight")
+ownHead:SetPoint("TOPLEFT", 16, -14)
+ownHead:SetWidth(BW - 32)
+local ownSub = Text(O, "GameFontDisableSmall")
+ownSub:SetPoint("TOPLEFT", ownHead, "BOTTOMLEFT", 0, -4)
+ownSub:SetWidth(BW - 32)
+ownSub:SetWordWrap(true)
+local ownHdr = CreateFrame("Frame", nil, O)
+ownHdr:SetPoint("TOPLEFT", 10, -62); ownHdr:SetSize(BW - 46, 18)
+for _, h in ipairs({ { "Writ", 4 }, { "Hand in", 196 }, { "Turn in to", 352 }, { "Danger", 500 } }) do
+  local t = Text(ownHdr, "GameFontNormalSmall"); t:SetPoint("LEFT", h[2], 0); t:SetText(h[1])
+end
+local ownCostH = Text(ownHdr, "GameFontNormalSmall", "RIGHT"); ownCostH:SetPoint("RIGHT", -34, 0); ownCostH:SetText("Item cost")
+local ownList = CreateList(O, BW - 46, function(r)
+  r.name = Text(r); r.name:SetPoint("LEFT", 4, 0); r.name:SetWidth(186)
+  r.item = Text(r); r.item:SetPoint("LEFT", 196, 0); r.item:SetWidth(150)
+  r.where = Text(r); r.where:SetPoint("LEFT", 352, 0); r.where:SetWidth(144)
+  r.lvl = Text(r); r.lvl:SetPoint("LEFT", 500, 0); r.lvl:SetWidth(52)
+  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("RIGHT", -34, 0); r.cost:SetWidth(70)
+  r.pin = CreateFrame("Button", nil, r)
+  r.pin:SetSize(20, 20)
+  r.pin:SetPoint("RIGHT", -6, 0)
+  r.pin:SetNormalTexture("Interface\\Icons\\INV_Misc_Map_01")
+  r.pin:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+  r.pin:SetScript("OnClick", function()
+    if ns.Waypoint(r.w) then ns.Print("Waypoint set: " .. (r.w.npc or "") .. ", " .. (r.w.zone or ""))
+    else ns.Print("No location for this writ.") end
+  end)
+  Tooltip(r.pin, function(_, tt) tt:AddLine("Set waypoint"); tt:AddLine(TomTom and "TomTom arrow" or "Blizzard map pin", 1, 1, 1) end)
+  Tooltip(r, function(self, tt) WritTooltip(self.w, tt) end)
+end, function(r, w)
+  r.w = w
+  local bw, bi = w.bankWrit or 0, w.bankItem or 0
+  local n, qty, have = (w.haveWrit or 0) + bw, w.qty or 1, (w.haveItem or 0) + bi
+  local flag = w.done and (C.good .. " done today|r") or (not w.factionOk and (C.warn .. " no rep|r") or "")
+  if (w.haveWrit or 0) == 0 then flag = flag .. C.title .. " in bank|r" end
+  r.name:SetText((w.done and C.mute or (TIERC[w.tier] or C.ink)) .. w.name .. "|r" .. (n > 1 and (C.warn .. " ×" .. n .. "|r") or "") ..
+    "  " .. C.mute .. "+" .. w.rep .. "|r" .. flag)
+  r.item:SetText(((have >= qty) and C.good or C.ink) .. min(have, qty) .. "/" .. qty .. "|r " .. C.mute .. w.item .. "|r" ..
+    ((bi > 0 and (w.haveItem or 0) < qty) and (C.title .. " (bank)|r") or ""))
+  r.where:SetText(w.npc and (C.ink .. w.npc .. "|r" .. C.mute .. ", " .. (w.zone or "?") .. "|r") or (C.warn .. "NPC unknown|r"))
+  local dk, dl = ns.Danger(w, L)
+  r.lvl:SetText(dk and (DANGER[dk] .. dl .. "|r") or "")
+  local need = max(0, qty - have)
+  r.cost:SetText(need == 0 and (C.good .. (((w.haveItem or 0) >= qty) and "in bags" or "have it") .. "|r") or ns.Money(w.pItem and w.pItem * need))
+  r.pin:SetShown(w.map ~= nil)
+  local a = w.done and 0.5 or 1
+  r.name:SetAlpha(a); r.item:SetAlpha(a); r.where:SetAlpha(a); r.lvl:SetAlpha(a); r.cost:SetAlpha(a)
+end)
+ownList:SetPoint("TOPLEFT", 10, -82)
+ownList:SetPoint("BOTTOMRIGHT", -30, 44)
+local ownWP = Button(O, "Waypoints", 100, function()
+  local n, multi = ns.WaypointWrits(ns.lastOwned or {})
+  if n == 0 then ns.Print("No turn-in locations to point at.")
+  elseif multi then ns.Print(("%d TomTom waypoints set, in route order."):format(n))
+  else ns.Print("Map pin set at the first turn-in. Install TomTom to get a waypoint for every writ.") end
+end)
+ownWP:SetPoint("BOTTOMLEFT", 14, 12)
+Tooltip(ownWP, function(_, tt) tt:AddLine("Waypoints for every writ on this page"); tt:AddLine("With TomTom: one per turn-in. Without it: a map pin at the first one.", 1, 1, 1, true) end)
+local ownAH = Button(O, "Send missing items to Auctionator", 230, function()
+  local _, m = ns.SendListToAuctionator("Writ Planner My writs", ns.OwnedNeeds(ns.lastOwned or {})); ns.Print(m)
+end)
+ownAH:SetPoint("BOTTOMRIGHT", -14, 12)
+
+local function UpdateOwned()
+  local list, s = ns.OwnedWrits()
+  ns.lastOwned, ns.lastOwnedSummary = list, s
+  ownList:SetData(list)
+  ownHdr:SetShown(#list > 0)
+  if #list == 0 then
+    ownHead:SetText(C.mute .. "No writs in your bags or bank.|r")
+    ownSub:SetText("Writs you pick up or buy show up here automatically, with the item to hand in, who takes it and where. Nothing to type in. If something in your bank is missing, open your bank once.")
+  else
+    ownHead:SetText(("%s%d|r writ%s  ·  %s%d rep|r waiting  ·  items still to buy: %s"):format(C.ink, s.writs, s.writs == 1 and "" or "s",
+      C.good, s.rep, ns.Money(s.buy)) .. (s.unpriced > 0 and (C.warn .. (" (%d without a price)"):format(s.unpriced) .. "|r") or ""))
+    local notes = { "Read automatically from your bags and bank, sorted by continent and zone so you can follow it as a route." }
+    if s.inBank > 0 then tinsert(notes, C.title .. ("%d writ%s in your bank: take %s out before you go."):format(s.inBank, s.inBank == 1 and " is" or "s are", s.inBank == 1 and "it" or "them") .. "|r") end
+    if s.spares > 0 then tinsert(notes, C.warn .. ("%d spare cop%s: only one of each writ can be handed in a day."):format(s.spares, s.spares == 1 and "y" or "ies") .. "|r") end
+    if s.doneToday > 0 then tinsert(notes, ("%d already handed in today: they wait for the daily reset."):format(s.doneToday)) end
+    if s.otherFaction > 0 then tinsert(notes, C.warn .. ("%d give no rep for your faction."):format(s.otherFaction) .. "|r") end
+    ownSub:SetText(table.concat(notes, " "))
+  end
+  ownWP:SetEnabled(#list > 0)
+  ownAH:SetEnabled(#ns.OwnedNeeds(list) > 0)
+end
+
+---------------------------------------------------------------------------
 -- Page: Shopping list
 ---------------------------------------------------------------------------
 local S = pages.shop
@@ -1363,6 +1454,7 @@ function ns.UpdateUI()
   elseif current == "all" then UpdateAll()
   elseif current == "exalted" then UpdateExalted()
   elseif current == "favor" then UpdateFavor()
+  elseif current == "owned" then UpdateOwned()
   elseif current == "shop" then UpdateShop()
   elseif current == "settings" then UpdateSettings() end
 end
