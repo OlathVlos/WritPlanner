@@ -6,6 +6,7 @@
 - Totals for rep waiting and items still to buy, with notes for spare copies, writs already handed in today and writs that give no rep for your faction.
 - Waypoints for every writ on the page (TomTom, or a map pin at the first one without it) and a one-click Auctionator list for the missing items.
 - Writ tooltips also show how many writs and items are in your bank.
+- Merchant's Favor: a search box for crates or fill materials, like the website.
 
 ## 1.0.0 — 2026-11-26
 - First release for WoW Forever (Interface 16001).

@@ -389,3 +389,20 @@ for k in pairs(BANK) do BANK[k] = nil end
 for k in pairs(BAGS) do BAGS[k] = nil end
 ns.dirty = true; ns.ShowPage("owned"); assert(#ns.lastOwned == 0)
 print("MY WRITS TESTS PASSED")
+-- crate search on Merchant's Favor
+local ns = NS
+ns.ShowPage("favor")
+local all = #ns.lastFavorList
+local e = ns.favorSearch
+e:SetText("mithril"); e.scripts.OnTextChanged(e, true)
+local n = #ns.lastFavorList
+for _, c in ipairs(ns.lastFavorList) do
+  local ok = c.name:lower():find("mithril", 1, true)
+  for _, o in ipairs(c.opts) do if o.name:lower():find("mithril", 1, true) then ok = true end end
+  assert(ok, "search match " .. c.name)
+end
+print(("crate search: %d of %d match mithril"):format(n, all))
+assert(all == 30 and n > 0 and n < 30)
+e:SetText("zzzz"); e.scripts.OnTextChanged(e, true); assert(#ns.lastFavorList == 0)
+e:SetText(""); e.scripts.OnTextChanged(e, true); assert(#ns.lastFavorList == 30)
+print("CRATE SEARCH PASSED")

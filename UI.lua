@@ -991,6 +991,19 @@ mHead:SetPoint("TOPLEFT", 16, -10)
 mHead:SetText(C.title .. "Merchant's Favor|r")
 local mBal = Text(M, "GameFontHighlight", "RIGHT")
 mBal:SetPoint("TOPRIGHT", -16, -10)
+mBal:SetWidth(200)
+
+-- Search crates or fill materials (same as the website)
+local mSearch = Edit(M, 150, false)
+mSearch:SetPoint("TOPLEFT", 190, -6)
+mSearch.ph = Text(mSearch, "GameFontDisableSmall")
+mSearch.ph:SetPoint("LEFT", 1, 0)
+mSearch.ph:SetText("Search crates or items")
+ns.favorSearch = mSearch
+mSearch:SetScript("OnTextChanged", function(self, user)
+  self.ph:SetShown(self:GetText() == "")
+  if user then ns.UpdateUI() end
+end)
 mBal:SetWidth(300)
 
 local goalBox = Edit(M, 60, true)
@@ -1180,7 +1193,13 @@ local function UpdateFavor()
   -- sort
   local key, asc = ns.db.favorSortKey or "per", ns.db.favorSortAsc ~= false
   local list = {}
-  for _, c in ipairs(ns.crates) do tinsert(list, c) end
+  local q = (mSearch:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  local function hit(c)
+    if q == "" or c.name:lower():find(q, 1, true) then return true end
+    for _, o in ipairs(c.opts) do if o.name:lower():find(q, 1, true) then return true end end
+    return false
+  end
+  for _, c in ipairs(ns.crates) do if hit(c) then tinsert(list, c) end end
   local function val(c)
     if key == "name" then return c.short:lower()
     elseif key == "fillName" then return c.best and c.best.name:lower() or nil
@@ -1199,6 +1218,8 @@ local function UpdateFavor()
   end)
   UpdateMHeaders()
   mList:SetData(list)
+  ns.lastFavorList = list
+  mHead:SetText(C.title .. "Merchant's Favor|r" .. (q ~= "" and (C.mute .. ("  %d of %d"):format(#list, #ns.crates) .. "|r") or ""))
   ns.lastFavorPlan = mPlan
 end
 
