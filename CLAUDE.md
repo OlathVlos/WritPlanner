@@ -33,6 +33,7 @@ Owner: Bill (GitHub OlathVlos). Explain things plainly; he isn't a developer.
 - **Events:** register through `pcall` so a missing event can't throw; bag/quest refreshes are debounced, and the UI only redraws while the window is open.
 - **Prices:** auto order is GoldScout (`GoldScoutPricesData`, market key ending `-Horde`/`-Alliance`), then Auctionator API v1, then `TSM_API` dbmarket, then Writ Planner's own scan. A chosen source falls back to the others. With no prices anywhere it runs **rep-only mode**.
 - **Licence:** GPL-3.0-or-later. Turn-in data is derived from QuestieDB, credited in `NOTICE.md`. Don't bundle TSM/GoldScout/Gold Capped/Auctionator prices in the repo.
+- **Error log:** `ns.LogError(where, err)` records quiet pcall failures in `WritPlannerDB.errors` (newest first, max 50, repeats counted). `ns.Guard(where, fn)` wraps our event handlers, `ns.UpdateUI` and the slash command: logs with stack, then passes to `geterrorhandler()` so BugSack still sees it. Read the log from `WTF\Account\<account>\SavedVariables\WritPlanner.lua` (after a /reload or logout) or in game with `/writplan errors`.
 - **Privacy:** no personal details, account names or SavedVariables in the repo (`.gitignore` blocks `WTF/`).
 
 ## Checking a change

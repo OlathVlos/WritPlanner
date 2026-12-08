@@ -390,12 +390,14 @@ local PSORTS = {
   { key = "g", label = "Writ", x = 0, w = 40, just = "CENTER", tick = true },
   { key = "i", label = "Items", x = 40, w = 40, just = "CENTER", tick = true },
   { key = "d", label = "Done", x = 80, w = 40, just = "CENTER", tick = true },
-  { key = "name", label = "Name", x = 124, w = 44, alpha = true },
-  { key = "rep", label = "Rep", x = 178, w = 40 },
-  { key = "npc", label = "NPC", x = 312, w = 34, alpha = true },
-  { key = "zone", label = "Zone", x = 356, w = 50, alpha = true },
-  { key = "danger", label = "Danger", x = 428, w = 50 },
-  { key = "cost", label = "Cost", x = 508, w = 60, just = "RIGHT" },
+  { key = "name", label = "Name", x = 124, w = 40, alpha = true },
+  { key = "rep", label = "Rep", x = 168, w = 36 },
+  { key = "npc", label = "NPC", x = 270, w = 30, alpha = true },
+  { key = "zone", label = "Zone", x = 312, w = 40, alpha = true },
+  { key = "danger", label = "Danger", x = 366, w = 44 },
+  { key = "costItem", label = "Item", x = 412, w = 50, just = "RIGHT" },
+  { key = "costWrit", label = "Writ", x = 466, w = 50, just = "RIGHT" },
+  { key = "cost", label = "Total", x = 518, w = 54, just = "RIGHT" },
 }
 local planHeaders = {}
 local function PlanSortHint(c, asc)
@@ -440,7 +442,7 @@ for _, c in ipairs(PSORTS) do
   end)
   tinsert(planHeaders, b)
 end
-for _, sl in ipairs({ { 168, "/" }, { 346, "/" } }) do
+for _, sl in ipairs({ { 161, "/" }, { 302, "/" } }) do
   local t = Text(hdr, "GameFontNormalSmall"); t:SetPoint("LEFT", sl[1], 0); t:SetText("|cff8a8178" .. sl[2] .. "|r")
 end
 
@@ -493,14 +495,23 @@ local function TickBox(row, field, x)
   return cb
 end
 
+-- Item or writ part of a cost: 0 means you already have it (or aren't buying it in this mode)
+local function PartMoney(c)
+  if c == 0 then return C.good .. "have|r" end
+  return ns.Money(c)
+end
+
 local planList = CreateList(P, BW - 46, function(r)
   r.g = TickBox(r, "g", 10)
   r.i = TickBox(r, "i", 50)
   r.d = TickBox(r, "d", 90)
-  r.name = Text(r); r.name:SetPoint("LEFT", 124, 0); r.name:SetWidth(180)
-  r.where = Text(r); r.where:SetPoint("LEFT", 312, 0); r.where:SetWidth(112)
-  r.lvl = Text(r); r.lvl:SetPoint("LEFT", 428, 0); r.lvl:SetWidth(50)
-  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("RIGHT", -34, 0); r.cost:SetWidth(90)
+  -- Row is BW-46 = 602 px wide; columns must not overlap (the waypoint pin sits at 576-596).
+  r.name = Text(r); r.name:SetPoint("LEFT", 124, 0); r.name:SetWidth(142)
+  r.where = Text(r); r.where:SetPoint("LEFT", 270, 0); r.where:SetWidth(94)
+  r.lvl = Text(r); r.lvl:SetPoint("LEFT", 366, 0); r.lvl:SetWidth(44)
+  r.ci = Text(r, nil, "RIGHT"); r.ci:SetPoint("LEFT", 412, 0); r.ci:SetWidth(50)
+  r.cw = Text(r, nil, "RIGHT"); r.cw:SetPoint("LEFT", 466, 0); r.cw:SetWidth(50)
+  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("RIGHT", -30, 0); r.cost:SetWidth(54)
   r.pin = CreateFrame("Button", nil, r)
   r.pin:SetSize(20, 20)
   r.pin:SetPoint("RIGHT", -6, 0)
@@ -524,9 +535,11 @@ end, function(r, w)
   local loc = w.npc and (w.npc .. ", " .. (w.zone or "?")) or (C.warn .. "NPC unknown|r")
   r.where:SetText(C.mute .. loc .. "|r")
   r.lvl:SetText(dk and (DANGER[dk] .. dl .. "|r") or "")
+  r.ci:SetText(d and "" or PartMoney(w.costItem))
+  r.cw:SetText(d and "" or PartMoney(w.costWrit))
   r.cost:SetText(d and (C.good .. "done|r") or ns.Money(w.cost))
   r.pin:SetShown(w.map ~= nil)
-  r.name:SetAlpha(alpha); r.where:SetAlpha(alpha); r.lvl:SetAlpha(alpha)
+  r.name:SetAlpha(alpha); r.where:SetAlpha(alpha); r.lvl:SetAlpha(alpha); r.ci:SetAlpha(alpha); r.cw:SetAlpha(alpha)
 end)
 planList:SetPoint("TOPLEFT", 10, -98)
 planList:SetPoint("BOTTOMRIGHT", -30, 84)
@@ -695,12 +708,14 @@ hdr2:SetPoint("TOPLEFT", 10, -102)
 hdr2:SetSize(BW - 40, 16)
 -- Sortable headers: click to sort, click again to flip. Writ sorts A-Z / Z-A, the rest low-high / high-low.
 local SORTS = {
-  { key = "name", label = "Writ", x = 24, w = 200 },
-  { key = "rep", label = "Rep", x = 230, w = 34 },
-  { key = "zone", label = "Zone", x = 266, w = 54 },
-  { key = "level", label = "Level", x = 330, w = 70 },
-  { key = "cost", label = "Cost", x = 494, w = 40, right = true },
-  { key = "per100", label = "/100 rep", x = 540, w = 58, right = true },
+  { key = "name", label = "Writ", x = 24, w = 170 },
+  { key = "rep", label = "Rep", x = 198, w = 30 },
+  { key = "zone", label = "Zone", x = 230, w = 44 },
+  { key = "level", label = "Level", x = 286, w = 60 },
+  { key = "costItem", label = "Item", x = 384, w = 50, right = true },
+  { key = "costWrit", label = "Writ", x = 436, w = 50, right = true },
+  { key = "cost", label = "Total", x = 488, w = 54, right = true },
+  { key = "per100", label = "/100 rep", x = 546, w = 54, right = true },
 }
 local sortButtons = {}
 local function SortTip(c, asc)
@@ -741,16 +756,18 @@ for _, c in ipairs(SORTS) do
   tinsert(sortButtons, b)
 end
 local slash = Text(hdr2, "GameFontNormalSmall")
-slash:SetPoint("LEFT", 318, 0)
+slash:SetPoint("LEFT", 277, 0)
 slash:SetText("|cff8a8178/|r")
 
 local allList = CreateList(A, BW - 46, function(r)
   r.mark = Text(r, "GameFontNormal"); r.mark:SetPoint("LEFT", 6, 0)
-  r.name = Text(r); r.name:SetPoint("LEFT", 24, 0); r.name:SetWidth(200)
-  r.rep = Text(r); r.rep:SetPoint("LEFT", 230, 0); r.rep:SetWidth(32)
-  r.where = Text(r); r.where:SetPoint("LEFT", 266, 0); r.where:SetWidth(188)
-  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("LEFT", 458, 0); r.cost:SetWidth(76)
-  r.per = Text(r, nil, "RIGHT"); r.per:SetPoint("LEFT", 536, 0); r.per:SetWidth(62)
+  r.name = Text(r); r.name:SetPoint("LEFT", 24, 0); r.name:SetWidth(170)
+  r.rep = Text(r); r.rep:SetPoint("LEFT", 198, 0); r.rep:SetWidth(28)
+  r.where = Text(r); r.where:SetPoint("LEFT", 230, 0); r.where:SetWidth(150)
+  r.ci = Text(r, nil, "RIGHT"); r.ci:SetPoint("LEFT", 384, 0); r.ci:SetWidth(50)
+  r.cw = Text(r, nil, "RIGHT"); r.cw:SetPoint("LEFT", 436, 0); r.cw:SetWidth(50)
+  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("LEFT", 488, 0); r.cost:SetWidth(54)
+  r.per = Text(r, nil, "RIGHT"); r.per:SetPoint("LEFT", 546, 0); r.per:SetWidth(54)
   Tooltip(r, function(self, tt) WritTooltip(self.w, tt); tt:AddLine(" "); tt:AddLine(ns.InRun(self.w.qid) and "Click to remove from run" or "Click to add to run", 0.6, 0.8, 1) end)
   r:SetScript("OnClick", function(self) ns.ToggleRun(self.w.qid); ns.UpdateUI() end)
 end, function(r, w)
@@ -762,6 +779,8 @@ end, function(r, w)
   r.rep:SetText(C.ink .. w.rep .. "|r")
   local dk, dl = ns.Danger(w, L)
   r.where:SetText(C.mute .. (w.zone or "unknown") .. "|r" .. (dk and ("  " .. DANGER[dk] .. w.lo .. "–" .. w.hi .. " " .. dl .. "|r") or ""))
+  r.ci:SetText(PartMoney(w.costItem))
+  r.cw:SetText(PartMoney(w.costWrit))
   r.cost:SetText(ns.Money(w.cost))
   r.per:SetText(ns.Money(w.per100))
 end)
@@ -1239,16 +1258,17 @@ ownSub:SetWidth(BW - 32)
 ownSub:SetWordWrap(true)
 local ownHdr = CreateFrame("Frame", nil, O)
 ownHdr:SetPoint("TOPLEFT", 10, -62); ownHdr:SetSize(BW - 46, 18)
-for _, h in ipairs({ { "Writ", 4 }, { "Hand in", 196 }, { "Turn in to", 352 }, { "Danger", 500 } }) do
+for _, h in ipairs({ { "Writ", 4 }, { "Hand in", 184 }, { "Turn in to", 332 }, { "Danger", 464 } }) do
   local t = Text(ownHdr, "GameFontNormalSmall"); t:SetPoint("LEFT", h[2], 0); t:SetText(h[1])
 end
-local ownCostH = Text(ownHdr, "GameFontNormalSmall", "RIGHT"); ownCostH:SetPoint("RIGHT", -34, 0); ownCostH:SetText("Item cost")
+local ownCostH = Text(ownHdr, "GameFontNormalSmall", "RIGHT"); ownCostH:SetPoint("RIGHT", -30, 0); ownCostH:SetText("Item cost")
 local ownList = CreateList(O, BW - 46, function(r)
-  r.name = Text(r); r.name:SetPoint("LEFT", 4, 0); r.name:SetWidth(186)
-  r.item = Text(r); r.item:SetPoint("LEFT", 196, 0); r.item:SetWidth(150)
-  r.where = Text(r); r.where:SetPoint("LEFT", 352, 0); r.where:SetWidth(144)
-  r.lvl = Text(r); r.lvl:SetPoint("LEFT", 500, 0); r.lvl:SetWidth(52)
-  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("RIGHT", -34, 0); r.cost:SetWidth(70)
+  -- Row is BW-46 = 602 px wide; columns must not overlap (the waypoint pin sits at 576-596).
+  r.name = Text(r); r.name:SetPoint("LEFT", 4, 0); r.name:SetWidth(176)
+  r.item = Text(r); r.item:SetPoint("LEFT", 184, 0); r.item:SetWidth(144)
+  r.where = Text(r); r.where:SetPoint("LEFT", 332, 0); r.where:SetWidth(128)
+  r.lvl = Text(r); r.lvl:SetPoint("LEFT", 464, 0); r.lvl:SetWidth(44)
+  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("RIGHT", -30, 0); r.cost:SetWidth(60)
   r.pin = CreateFrame("Button", nil, r)
   r.pin:SetSize(20, 20)
   r.pin:SetPoint("RIGHT", -6, 0)
@@ -1467,6 +1487,7 @@ local HELP = {
   { "o", "Buy item only", "You already have the writs, or will get them another way. Only the items count. Cost = item price." },
   { "o", "Buy writ only", "You already have the items, or will craft them. Only the writs count. Cost = writ price." },
   { "x", "Example: a writ sells for 1g and its item for 3g. Buy writ + item = 4g. Buy item only = 3g. Buy writ only = 1g." },
+  { "p", "On Plan your run and Find writs, the |cffe9bd78Item|r and |cffe9bd78Writ|r columns show each part of the cost and |cffe9bd78Total|r adds them up. \"have\" means you already have it, or aren't buying it with your Writs setting." },
   { "p", "Writ Planner reads your bags, so any writ or item already in them counts as free in every mode. For most runs, leave it on |cffe9bd78Buy writ + item|r. Switch only when you'll get the other half without buying it, for example you craft the items yourself." },
   { "s", "Merchant's Favor: the Crates button" },
   { "p", "|cffe9bd78Waylaid Crates|r give Merchant's Favor. Fill a crate with |cffe9bd78any one|r of the bundles it lists, then hand it in. There's no daily limit. Hover a crate to see every bundle; the page shows the cheapest one. Materials already in your bags count as free." },
@@ -1522,7 +1543,7 @@ ns.helpLines = helpLines
 ---------------------------------------------------------------------------
 -- Update dispatcher
 ---------------------------------------------------------------------------
-function ns.UpdateUI()
+local function updateUI()
   if not ns.char or not F:IsShown() then return end
   if ns.dirty then ns.Refresh(); ns.dirty = false end
   L = ns.char.levelOverride or ns.PlayerLevel()
@@ -1551,6 +1572,7 @@ function ns.UpdateUI()
   elseif current == "settings" then UpdateSettings()
   elseif current == "help" then UpdateHelp() end
 end
+ns.UpdateUI = ns.Guard("UpdateUI", updateUI)
 
 F:SetScript("OnShow", function()
   if ns.CheckReset then ns.CheckReset() end
@@ -1694,20 +1716,39 @@ end
 ---------------------------------------------------------------------------
 SLASH_WRITPLANNER1 = "/writplan"
 SLASH_WRITPLANNER2 = "/writplanner"
-SlashCmdList.WRITPLANNER = function(msg)
+-- /writplan errors: the newest problems from the error log (see Core.lua)
+local function ShowErrors(clear)
+  local list = ns.db.errors or {}
+  if clear then
+    wipe(list); ns.Print("Error log cleared.")
+    return
+  end
+  if #list == 0 then ns.Print("No errors logged. Good news."); return end
+  ns.Print(("%d problem%s logged (newest first). /writplan errors clear empties the log."):format(#list, #list == 1 and "" or "s"))
+  for i = 1, math.min(10, #list) do
+    local e = list[i]
+    DEFAULT_CHAT_FRAME:AddMessage(("  %s%s|r %s%s|r: %s%s"):format(C.mute, date("%d %b %H:%M", e.last or e.first or 0),
+      C.title, e.where or "?", tostring(e.msg), (e.n or 1) > 1 and (C.warn .. " ×" .. e.n .. "|r") or ""))
+  end
+  if #list > 10 then DEFAULT_CHAT_FRAME:AddMessage(C.mute .. ("  …and %d older."):format(#list - 10) .. "|r") end
+end
+
+SlashCmdList.WRITPLANNER = ns.Guard("slash command", function(msg)
   msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  if msg == "reset" then
+  if msg == "errors" or msg == "errors clear" then
+    ShowErrors(msg == "errors clear")
+  elseif msg == "reset" then
     ns.db.pos = nil; ns.db.scale = 1; F:SetScale(1); F:ClearAllPoints(); F:SetPoint("CENTER")
     ns.Print("Window position and scale reset.")
   elseif msg == "minimap" then
     ns.db.minimap.hide = not ns.db.minimap.hide
     if ns.minimapButton then ns.minimapButton:SetShown(not ns.db.minimap.hide) end
   elseif msg == "help" then
-    ns.Print("/writplan — open/close · /writplan reset — reset window · /writplan minimap — toggle minimap button")
+    ns.Print("/writplan — open/close · /writplan reset — reset window · /writplan minimap — toggle minimap button · /writplan errors — show logged problems")
   else
     ns.Toggle()
   end
-end
+end)
 
 function WritPlanner_OnAddonCompartmentClick()
   ns.Toggle()

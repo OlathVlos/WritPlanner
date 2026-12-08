@@ -101,7 +101,7 @@ local function Pump()
   if ok and ready then
     local send = table.remove(queue, 1)
     local sent, err = pcall(send)
-    if not sent then Log("send error: " .. tostring(err)); Scan:Finish(false, "request error") end
+    if not sent then Log("send error: " .. tostring(err)); ns.LogError("AH scan request", err); Scan:Finish(false, "request error") end
   end
 end
 
@@ -239,7 +239,7 @@ local function isAuctioneer(kind)
 end
 
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, e, a)
+ev:SetScript("OnEvent", ns.Guard("scan event", function(_, e, a)
   if e == "AUCTION_HOUSE_SHOW" then Shown()
   elseif e == "AUCTION_HOUSE_CLOSED" then Closed()
   elseif e == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then if isAuctioneer(a) then Shown() end
@@ -253,7 +253,7 @@ ev:SetScript("OnEvent", function(_, e, a)
       Scan:Finish(false, "refused")
     end
   end
-end)
+end))
 for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
                      "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
                      "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY",

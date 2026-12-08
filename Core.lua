@@ -43,6 +43,68 @@ local function applyDefaults(t, d)
 end
 
 ---------------------------------------------------------------------------
+-- Error log: Writ Planner's own problems, kept in WritPlannerDB.errors (newest first, at most 50).
+-- Quiet failures from guarded game calls are only recorded here. Errors in Writ Planner's own code
+-- are recorded and then passed on to the game's error handler, so BugSack / error popups still show them.
+-- See them with /writplan errors.
+---------------------------------------------------------------------------
+local MAX_ERRORS = 50
+local pendingErrors = {} -- errors before the saved variables have loaded
+local version
+local function addonVersion()
+  if version then return version end
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  local ok, v = false, nil
+  if get then ok, v = pcall(get, ADDON, "Version") end
+  version = (ok and v) or "?"
+  return version
+end
+
+function ns.LogError(where, err, stack)
+  local msg = tostring(err or "unknown error"):sub(1, 300)
+  local now = time()
+  local list = ns.db and ns.db.errors
+  if not list then
+    if #pendingErrors < MAX_ERRORS then tinsert(pendingErrors, { where, msg, stack, now }) end
+    return
+  end
+  for i, e in ipairs(list) do
+    if e.where == where and e.msg == msg then -- same problem again: count it and move it to the top
+      e.n, e.last = (e.n or 1) + 1, now
+      if i > 1 then table.remove(list, i); tinsert(list, 1, e) end
+      return
+    end
+  end
+  tinsert(list, 1, { where = where, msg = msg, stack = stack and tostring(stack):sub(1, 800) or nil,
+                     first = now, last = now, n = 1, v = addonVersion() })
+  for i = #list, MAX_ERRORS + 1, -1 do list[i] = nil end
+end
+
+local function flushPendingErrors()
+  local p = pendingErrors
+  pendingErrors = {}
+  for _, e in ipairs(p) do
+    ns.LogError(e[1], e[2], e[3])
+    if ns.db.errors[1] then ns.db.errors[1].first = e[4] end
+  end
+end
+
+-- Wraps one of our own handlers: an error is logged with its stack, then handed to the game's
+-- error handler (BugSack, or the error popup) exactly as it would have been without the wrapper.
+function ns.Guard(where, fn)
+  local function onError(e)
+    ns.LogError(where, e, debugstack and debugstack(2) or nil)
+    local h = geterrorhandler and geterrorhandler()
+    if h then pcall(h, e) end
+    return e
+  end
+  return function(...)
+    local n, args = select("#", ...), { ... }
+    xpcall(function() return fn(unpack(args, 1, n)) end, onError)
+  end
+end
+
+---------------------------------------------------------------------------
 -- Game API wrappers (all guarded so a missing API never throws)
 ---------------------------------------------------------------------------
 -- bank = true also counts the bank, reagent bank and warband bank (the game remembers them after a bank visit)
@@ -52,10 +114,12 @@ local function ItemCount(id, bank)
   if C_Item and C_Item.GetItemCount then
     local ok, n = pcall(C_Item.GetItemCount, id, bank, false, bank, bank)
     if ok and n then return n end
+    if not ok then ns.LogError("C_Item.GetItemCount", n) end
   end
   if GetItemCount then
     local ok, n = pcall(GetItemCount, id, bank, false, bank)
     if ok and n then return n end
+    if not ok then ns.LogError("GetItemCount", n) end
   end
   return 0
 end
@@ -65,10 +129,12 @@ local function QuestDone(qid)
   if C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted then
     local ok, v = pcall(C_QuestLog.IsQuestFlaggedCompleted, qid)
     if ok then return v and true or false end
+    ns.LogError("C_QuestLog.IsQuestFlaggedCompleted", v)
   end
   if IsQuestFlaggedCompleted then
     local ok, v = pcall(IsQuestFlaggedCompleted, qid)
     if ok then return v and true or false end
+    ns.LogError("IsQuestFlaggedCompleted", v)
   end
   return false
 end
@@ -90,6 +156,7 @@ function ns.GetRep()
   local id = ns.FACTION_IDS[ns.PlayerFaction()]
   if C_Reputation and C_Reputation.GetFactionDataByID then
     local ok, d = pcall(C_Reputation.GetFactionDataByID, id)
+    if not ok then ns.LogError("C_Reputation.GetFactionDataByID", d) end
     if ok and type(d) == "table" and d.name then
       local cur = (d.currentStanding or 0) - (d.currentReactionThreshold or 0)
       local size = (d.nextReactionThreshold or 0) - (d.currentReactionThreshold or 0)
@@ -98,6 +165,7 @@ function ns.GetRep()
   end
   if GetFactionInfoByID then
     local ok, name, _, standing, bmin, bmax, val = pcall(GetFactionInfoByID, id)
+    if not ok then ns.LogError("GetFactionInfoByID", name) end
     if ok and name then
       return name, (val or 0) - (bmin or 0), (bmax or 0) - (bmin or 0), standing and _G["FACTION_STANDING_LABEL" .. standing], standing
     end
@@ -109,6 +177,7 @@ end
 local function ResetKey()
   if GetQuestResetTime then
     local ok, s = pcall(GetQuestResetTime)
+    if not ok then ns.LogError("GetQuestResetTime", s) end
     if ok and type(s) == "number" and s > 0 then
       return floor((time() + s) / 600) -- 10-minute bucket of the next reset moment
     end
@@ -127,6 +196,7 @@ local function fromAuctionator(id)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if api and api.GetAuctionPriceByItemID then
     local ok, p = pcall(api.GetAuctionPriceByItemID, ns.CALLER, id)
+    if not ok then ns.LogError("Auctionator price", p) end
     if ok and type(p) == "number" and p > 0 then return p end
   end
 end
@@ -134,6 +204,7 @@ end
 local function fromTSM(id)
   if TSM_API and TSM_API.GetCustomPriceValue then
     local ok, p = pcall(TSM_API.GetCustomPriceValue, "dbmarket", "i:" .. id)
+    if not ok then ns.LogError("TSM price", p) end
     if ok and type(p) == "number" and p > 0 then return p end
   end
 end
@@ -231,6 +302,10 @@ function ns.Refresh()
       end
     end
     w.cost = ok and cost or nil
+    -- Item and writ parts of the cost, shown separately (0 = already have it or not buying it; nil = no price)
+    local needI = max(0, qty - w.haveItem)
+    w.costItem = (mode == "writ" or needI == 0) and 0 or (w.pItem and w.pItem * needI or nil)
+    w.costWrit = (mode == "item" or w.haveWrit >= 1) and 0 or w.pWrit
     w.per100 = (ok and w.rep and w.rep > 0) and floor(cost * 100 / w.rep) or nil
   end
 end
@@ -428,10 +503,12 @@ function ns.FavorBalance()
   if not C_CurrencyInfo then return nil end
   if favorCurrencyID and C_CurrencyInfo.GetCurrencyInfo then
     local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, favorCurrencyID)
+    if not ok then ns.LogError("C_CurrencyInfo.GetCurrencyInfo", info) end
     if ok and type(info) == "table" then return info.quantity end
   end
   if C_CurrencyInfo.GetCurrencyListSize and C_CurrencyInfo.GetCurrencyListInfo then
     local okN, n = pcall(C_CurrencyInfo.GetCurrencyListSize)
+    if not okN then ns.LogError("C_CurrencyInfo.GetCurrencyListSize", n) end
     for i = 1, (okN and n or 0) do
       local ok, info = pcall(C_CurrencyInfo.GetCurrencyListInfo, i)
       if ok and type(info) == "table" and info.name == "Merchant's Favor" then
@@ -648,6 +725,7 @@ function ns.SendListToAuctionator(listName, needs)
     if ok and type(s) == "string" then tinsert(terms, s) end
   end
   local ok, err = pcall(api.CreateShoppingList, ns.CALLER, listName, terms)
+  if not ok then ns.LogError("Auctionator shopping list", err) end
   if not ok then return false, "Auctionator refused the list: " .. tostring(err) end
   return true, ("Shopping list \"%s\" created in Auctionator (%d items). Open it at the auction house."):format(listName, #terms)
 end
@@ -679,18 +757,20 @@ function ns.Waypoint(w, silent)
   if not (w.map and w.x and w.y) then return false end
   local title = ("%s: %s"):format(w.name, w.npc or "turn-in")
   if tomtomReady() then
-    local ok = pcall(TomTom.AddWaypoint, TomTom, w.map, w.x / 100, w.y / 100,
-                     { title = title, from = "Writ Planner", persistent = false, silent = silent })
+    local ok, err = pcall(TomTom.AddWaypoint, TomTom, w.map, w.x / 100, w.y / 100,
+                          { title = title, from = "Writ Planner", persistent = false, silent = silent })
+    if not ok then ns.LogError("TomTom waypoint", err) end
     return ok
   end
   -- Blizzard's built-in map pin (only one at a time)
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
-    local ok = pcall(function()
+    local ok, err = pcall(function()
       C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(w.map, w.x / 100, w.y / 100))
       if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
         C_SuperTrack.SetSuperTrackedUserWaypoint(true)
       end
     end)
+    if not ok then ns.LogError("Map pin", err) end
     return ok
   end
   return false
@@ -820,7 +900,7 @@ local function checkReset()
 end
 ns.CheckReset = checkReset
 
-ev:SetScript("OnEvent", function(_, event, arg1)
+ev:SetScript("OnEvent", ns.Guard("event", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
     WritPlannerDB = type(WritPlannerDB) == "table" and WritPlannerDB or {}
@@ -828,6 +908,8 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     applyDefaults(WritPlannerDB, DEFAULTS)
     applyDefaults(WritPlannerCharDB, CHAR_DEFAULTS)
     ns.db, ns.char = WritPlannerDB, WritPlannerCharDB
+    if type(ns.db.errors) ~= "table" then ns.db.errors = {} end
+    flushPendingErrors()
     -- drop run entries that no longer exist in the data
     for i = #ns.char.run, 1, -1 do
       if not ns.byQid[ns.char.run[i]] then table.remove(ns.char.run, i) end
@@ -842,7 +924,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
       ns.QueueUpdate()
     end
   end
-end)
+end))
 
 ev:RegisterEvent("ADDON_LOADED")
 ev:RegisterEvent("PLAYER_LOGIN")

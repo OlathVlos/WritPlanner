@@ -44,6 +44,7 @@ See [Requirements](#requirements) for the price addons it uses.
 | `/writplan` | Open or close the window |
 | `/writplan reset` | Reset window position and scale |
 | `/writplan minimap` | Show or hide the minimap button |
+| `/writplan errors` | Show problems Writ Planner has logged (`/writplan errors clear` empties the log) |
 
 ## Prices
 Auto mode uses the freshest data available:

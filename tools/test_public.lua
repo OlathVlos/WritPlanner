@@ -199,3 +199,26 @@ ns.db.scans = { ["-Horde"] = { items = { [123] = { 77, 1 } }, time = 1 } }
 assert(ns.FromScan(123) == 77, "old -Horde scan migrated")
 assert(ns.db.scans["Forever-Horde"] and not ns.db.scans["-Horde"])
 print("MIGRATION PASSED")
+
+-- error log: quiet API failures are logged and counted; our own errors go to the game's handler too
+local ns = NS
+wipe(ns.db.errors)
+local oldRep = C_Reputation
+C_Reputation = { GetFactionDataByID = function() error("boom rep") end }
+ns.GetRep(); ns.GetRep()
+C_Reputation = oldRep
+assert(#ns.db.errors == 1 and ns.db.errors[1].where == "C_Reputation.GetFactionDataByID", "api failure logged once")
+assert(ns.db.errors[1].n == 2 and ns.db.errors[1].msg:find("boom rep"), "repeat counted")
+local handled
+geterrorhandler = function() return function(e) handled = e end end
+debugstack = function() return "stack here" end
+ns.Guard("test", function(a, b) assert(a == 1 and b == nil); error("own bug") end)(1, nil)
+assert(handled and tostring(handled):find("own bug"), "passed on to the game's error handler")
+assert(ns.db.errors[1].where == "test" and ns.db.errors[1].stack == "stack here", "own error logged with stack")
+local okRun = false; ns.Guard("ok", function(x) okRun = x end)(5); assert(okRun == 5)
+for i = 1, 60 do ns.LogError("spam", "e" .. i) end
+assert(#ns.db.errors == 50, "capped at 50")
+SlashCmdList.WRITPLANNER("errors")
+SlashCmdList.WRITPLANNER("errors clear"); assert(#ns.db.errors == 0)
+SlashCmdList.WRITPLANNER("errors")
+print("ERROR LOG PASSED")
