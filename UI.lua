@@ -200,7 +200,7 @@ local function ShowPage(key)
 end
 
 ns.ShowPage = function(k) ShowPage(k) end
-local NAV = { { "plan", "Plan your run" }, { "exalted", "Road to Exalted" }, { "favor", "Merchant's Favor" }, { "owned", "My writs" }, { "all", "Find writs" }, { "shop", "Shopping list" }, { "settings", "Settings" } }
+local NAV = { { "plan", "Plan your run" }, { "exalted", "Road to Exalted" }, { "favor", "Merchant's Favor" }, { "owned", "My writs" }, { "all", "Find writs" }, { "shop", "Shopping list" }, { "settings", "Settings" }, { "help", "How to use" } }
 for i, n in ipairs(NAV) do
   local b = CreateFrame("Button", nil, nav)
   b:SetSize(NAVW - 8, 26)
@@ -344,7 +344,9 @@ modeBtn:SetScript("OnClick", function()
 end)
 Tooltip(modeBtn, function(_, tt)
   tt:AddLine("What you still need to buy")
+  tt:AddLine("Buy writ + item: you buy both. Buy item only: you already have the writs. Buy writ only: you already have the items.", 1, 1, 1, true)
   tt:AddLine("Writs or items already in your bags are counted as free.", 1, 1, 1, true)
+  tt:AddLine("More on the How to use page.", 0.91, 0.74, 0.47, true)
 end)
 
 local function readInputs()
@@ -1051,6 +1053,7 @@ buyBtn:SetScript("OnClick", function() ns.char.favorBuy = not ns.char.favorBuy; 
 Tooltip(buyBtn, function(_, tt)
   tt:AddLine("Where your crates come from")
   tt:AddLine("I have the crates: only the fill cost counts. Buy crates on the AH: the empty crate's price is added. Crates already in your bags are always used first.", 1, 1, 1, true)
+  tt:AddLine("More on the How to use page.", 0.91, 0.74, 0.47, true)
 end)
 local mPlanBtn = Button(M, "Plan Favor", 90, function()
   goalBox:ClearFocus()
@@ -1449,6 +1452,74 @@ local function UpdateSettings()
 end
 
 ---------------------------------------------------------------------------
+-- Page: How to use (plain explanations of the buy options)
+---------------------------------------------------------------------------
+local HELP = {
+  { "h", "How to use Writ Planner" },
+  { "p", "A |cffe9bd78Craftsman's Writ|r asks for a crafted item. Take the writ |cffe9bd78and|r the item to the turn-in NPC to get reputation. Each named writ can only be handed in |cffe9bd78once a day|r." },
+  { "s", "Quick start" },
+  { "p", "1. Open |cffe9bd78Plan your run|r, type a Budget, pick a Rep target and press Plan run. Your faction, rep and level are read from your character." },
+  { "p", "2. Buy what the plan lists (Shopping list, or Send to Auctionator), then follow the route. The ticks fill in by themselves as writs and items reach your bags and as you hand them in." },
+  { "p", "3. For a longer goal use |cffe9bd78Road to Exalted|r. For writs you already carry, see |cffe9bd78My writs|r." },
+  { "s", "The Writs button: what are you buying?" },
+  { "p", "Every writ needs two things: the |cffe9bd78writ|r itself and the |cffe9bd78item|r it asks for. The Writs button on Plan your run tells the planner which of the two you still have to buy, so it only counts that cost." },
+  { "o", "Buy writ + item", "You buy both on the auction house. Cost = writ price + item price. The normal choice." },
+  { "o", "Buy item only", "You already have the writs, or will get them another way. Only the items count. Cost = item price." },
+  { "o", "Buy writ only", "You already have the items, or will craft them. Only the writs count. Cost = writ price." },
+  { "x", "Example: a writ sells for 1g and its item for 3g. Buy writ + item = 4g. Buy item only = 3g. Buy writ only = 1g." },
+  { "p", "Writ Planner reads your bags, so any writ or item already in them counts as free in every mode. For most runs, leave it on |cffe9bd78Buy writ + item|r. Switch only when you'll get the other half without buying it, for example you craft the items yourself." },
+  { "s", "Merchant's Favor: the Crates button" },
+  { "p", "|cffe9bd78Waylaid Crates|r give Merchant's Favor. Fill a crate with |cffe9bd78any one|r of the bundles it lists, then hand it in. There's no daily limit. Hover a crate to see every bundle; the page shows the cheapest one. Materials already in your bags count as free." },
+  { "o", "I have the crates", "Only the crates in your bags are used. You just buy the materials to fill them. Cost = cheapest fill." },
+  { "o", "Buy crates on the AH", "Crates in your bags are still used first. After that, empty crates are bought on the auction house as well, up to how many are listed. Cost = crate price + cheapest fill." },
+  { "p", "|cffe9bd78Gold per Favor|r is the cost divided by the Favor the crate gives. Lower is better." },
+  { "x", "Example: a crate gives 10 Favor, its cheapest fill costs 2g and an empty crate costs 1g. I have the crates = 2g, or 0.20g per Favor. Buy crates on the AH = 3g, or 0.30g per Favor." },
+  { "p", "Pick a reward or type a Favor goal, then press Plan Favor. If there aren't enough crates in your bags, switch to Buy crates on the AH or loot more." },
+  { "s", "Good to know" },
+  { "p", "Writ Planner only shows information: you do the buying, flying and handing in. Prices come from GoldScout, Auctionator or TSM if you have them, or from Scan AH prices. The coloured level labels (Deadly, Risky, Even, Easy, Trivial) compare each turn-in zone with your level." },
+}
+local Hp = pages.help
+local helpSF = CreateFrame("ScrollFrame", nil, Hp, "UIPanelScrollFrameTemplate")
+helpSF:SetPoint("TOPLEFT", 10, -10)
+helpSF:SetPoint("BOTTOMRIGHT", -30, 10)
+local helpChild = CreateFrame("Frame", nil, helpSF)
+local HELPW = BW - 56
+helpChild:SetSize(HELPW, 1)
+helpSF:SetScrollChild(helpChild)
+local helpLines = {}
+for _, e in ipairs(HELP) do
+  local kind = e[1]
+  local fs = Text(helpChild, kind == "h" and "GameFontNormalLarge" or (kind == "s" and "GameFontNormal" or "GameFontHighlight"))
+  fs:SetWordWrap(true)
+  fs:SetSpacing(2)
+  if kind == "o" then
+    fs:SetWidth(HELPW - 16)
+    fs:SetText("|cfff2c58c" .. e[2] .. "|r  " .. e[3])
+  elseif kind == "x" then
+    fs:SetWidth(HELPW - 16)
+    fs:SetText(C.mute .. e[2] .. "|r")
+  else
+    fs:SetWidth(HELPW)
+    fs:SetText(kind == "h" and (C.title .. e[2] .. "|r") or e[2])
+  end
+  tinsert(helpLines, { fs = fs, kind = kind })
+end
+local GAP = { h = 10, s = 6, p = 8, o = 6, x = 10 }
+local function UpdateHelp()
+  local y, prev = 4, nil
+  for _, l in ipairs(helpLines) do
+    if l.kind == "s" then y = y + 10 end
+    if prev == "o" and l.kind ~= "o" then y = y + 4 end
+    l.fs:ClearAllPoints()
+    l.fs:SetPoint("TOPLEFT", (l.kind == "o" or l.kind == "x") and 12 or 0, -y)
+    y = y + (l.fs:GetStringHeight() or 14) + GAP[l.kind]
+    prev = l.kind
+  end
+  helpChild:SetHeight(max(1, y))
+end
+ns.helpLines = helpLines
+
+---------------------------------------------------------------------------
 -- Update dispatcher
 ---------------------------------------------------------------------------
 function ns.UpdateUI()
@@ -1477,7 +1548,8 @@ function ns.UpdateUI()
   elseif current == "favor" then UpdateFavor()
   elseif current == "owned" then UpdateOwned()
   elseif current == "shop" then UpdateShop()
-  elseif current == "settings" then UpdateSettings() end
+  elseif current == "settings" then UpdateSettings()
+  elseif current == "help" then UpdateHelp() end
 end
 
 F:SetScript("OnShow", function()

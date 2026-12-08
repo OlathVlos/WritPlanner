@@ -406,3 +406,14 @@ assert(all == 30 and n > 0 and n < 30)
 e:SetText("zzzz"); e.scripts.OnTextChanged(e, true); assert(#ns.lastFavorList == 0)
 e:SetText(""); e.scripts.OnTextChanged(e, true); assert(#ns.lastFavorList == 30)
 print("CRATE SEARCH PASSED")
+-- How to use page: builds, lays out and explains every buy option
+ns.ShowPage("help")
+local htxt = {}
+for _, l in ipairs(ns.helpLines) do htxt[#htxt + 1] = l.fs:GetText() end
+htxt = table.concat(htxt, "\n")
+for _, s in ipairs({ "Buy writ + item", "Buy item only", "Buy writ only", "I have the crates", "Buy crates on the AH", "Gold per Favor" }) do
+  assert(htxt:find(s, 1, true), "help mentions " .. s)
+end
+assert(#ns.helpLines > 15, "help lines")
+ns.ShowPage("plan"); ns.ShowPage("help")
+print("HELP PAGE PASSED")
