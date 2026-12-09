@@ -50,7 +50,7 @@ Both suites must end with their PASSED lines. Bill likes changes tested, install
 1. Bump `## Version:` in the TOC and add a CHANGELOG entry.
 2. Commit and push to `main`, then tag (`vX.Y.Z`) and push the tag.
 3. **CurseForge zip:** a single `WritPlanner/` folder containing the TOC, Lua files, README, CHANGELOG, LICENSE and NOTICE, but without `tools/`, `.gitignore` or `.pkgmeta`. Upload it on the project's Files page: Release, game version WoW Forever 1.60.1.
-4. **Not set up yet:** automatic releases. Add `.github/workflows/release.yml` using `BigWigsMods/packager@v2` on tag pushes, with a `CF_API_KEY` repo secret (CurseForge author dashboard → API Tokens). `.pkgmeta` already ignores the dev files.
+4. **Automatic releases:** `.github/workflows/release.yml` runs `BigWigsMods/packager@v2` when a `v*` tag is pushed. It builds the player zip (`.pkgmeta` leaves out the dev files), makes the GitHub release and uploads to CurseForge using the `CF_API_KEY` repo secret (CurseForge author dashboard → API Tokens). After a release, check the CurseForge file has game version WoW Forever 1.60.1; fix it on the file page if not. This session's git proxy refuses tag pushes; if that happens, Bill creates the tag from GitHub → Releases → Draft a new release.
 
 ## Ideas not done yet
 - Weekly planner (from the original mockup; Road to Exalted covers most of it).

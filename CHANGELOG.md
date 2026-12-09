@@ -1,12 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 — 2026-12-09
 - My writs: the Danger and Item cost columns no longer overlap.
 - Plan your run and Find writs show the item cost and the writ cost in their own columns, next to the total. Both sort on click. "have" means you already have it (or are not buying it in your Writs setting).
 - New **How to use** page explaining the Writs options (Buy writ + item / item only / writ only) and the Crates options (I have the crates / Buy crates on the AH), with worked examples. The Writs and Crates button tooltips point to it.
 - Error log: Writ Planner now records its own problems (with the time, what it was doing and how often it happened). Type /writplan errors to see them, /writplan errors clear to empty the log. Errors are still passed on to BugSack or the game's error popup.
-
-## 1.0.1 — 2026-11-29
 - New **My writs** page: every writ in your bags or bank, read automatically (nothing to type in), in route order by continent and zone. Each one shows its rep, the item to hand in (and whether you have it), who takes it and where, the danger level for your level, and what the item still costs.
 - Writs or items in your bank are marked "in bank" so you know to take them out first. Plans and the checklist still go by your bags.
 - Totals for rep waiting and items still to buy, with notes for spare copies, writs already handed in today and writs that give no rep for your faction.
