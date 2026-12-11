@@ -197,15 +197,46 @@ FACTION_STANDING_LABEL4 = "Neutral"
 for k in pairs(DONE) do DONE[k] = nil end
 ns.char.mode = "both"; ns.dirty = true; ns.Refresh()
 local r, c, left = ns.RepToExalted(); assert(r == 4 and c == 2000 and left == 40000, "rep to exalted " .. tostring(left))
+-- one-time writs (8 Dec hotfix): rep 175/225/300, each writ used once, steps end at a new standing
+for _, w in ipairs(ns.list) do assert(w.rep == ({ Journeyman = 175, Expert = 225, Artisan = 300 })[w.tier], "new rep values") end
 local res = ns.ExaltedPlan(nil)
-print(("No limit: %d days, total %dg, start %d, gained %d"):format(#res.days, res.total / 10000, res.start, res.gained))
-assert(res.complete)
-for i, d in ipairs(res.days) do if d.reachedAll then local t = {} for _, x in ipairs(d.reachedAll) do t[#t+1] = ns.StandingName(x) end print("  day", i, "reaches", table.concat(t, ", "), d.cum) end end
+print(("Level 38, no limit: %d steps, %d writs, total %dg, pays back %dg, start %d, gained %d, complete %s"):format(#res.days, res.n, res.total / 10000, res.pay / 10000, res.start, res.gained, tostring(res.complete)))
+local seen, cnt = {}, 0
+for i, d in ipairs(res.days) do
+  for _, q in ipairs(d.qids) do assert(not seen[q], "writ used twice"); seen[q] = true; cnt = cnt + 1 end
+  if i < #res.days then assert(d.reachedAll, "a step ends at a new standing") end
+  if d.reachedAll then local t = {} for _, x in ipairs(d.reachedAll) do t[#t+1] = ns.StandingName(x) end print("  step", i, "reaches", table.concat(t, ", "), d.cum) end
+end
+assert(cnt == res.n and res.gained <= res.avail, "counts")
+ns.char.levelOverride = 60; ns.dirty = true; ns.Refresh()
+local all = ns.ExaltedPlan(nil)
+print(("Level 60: %d writs, gained %d (all writs %d), complete %s"):format(all.n, all.gained, all.avail, tostring(all.complete)))
+assert(not all.complete and all.gained == all.avail, "writs alone can't reach Exalted from Neutral 2000")
+C_Reputation.GetFactionDataByID = function() return { name = "D", currentStanding = 0, currentReactionThreshold = 0, nextReactionThreshold = 21000, reaction = 7 } end
+local rev = ns.ExaltedPlan(nil); assert(rev.complete and rev.start == 21000, "revered to exalted with writs")
+ns.char.countQuests = true
+local withQ = ns.ExaltedPlan(nil)
+print(("Level 60 + quests: %d writs, gained %d, complete %s"):format(withQ.n, withQ.gained, tostring(withQ.complete)))
+assert(withQ.quests == 7000 and withQ.complete and withQ.n < rev.n and withQ.gained >= 21000, "quests counted")
+ns.ShowPage("exalted"); ns.char.countQuests = nil
+C_Reputation.GetFactionDataByID = function() return { name = "D", currentStanding = 2000, currentReactionThreshold = 0, nextReactionThreshold = 3000, reaction = 4 } end
+-- level requirements: at 15 no Expert or Artisan writs are planned
+ns.char.levelOverride = 15; ns.dirty = true; ns.Refresh(); ns.Plan(nil, 100000)
+for _, w in ipairs(ns.RunRecords()) do assert(w.tier == "Journeyman", "tier level rule") end
+local low = ns.ExaltedPlan(nil); assert(low.locked > 0, "locked writs counted")
+ns.char.levelOverride = 34; ns.dirty = true; ns.Refresh(); ns.Plan(nil, 100000)
+local sawE = false
+for _, w in ipairs(ns.RunRecords()) do assert(w.tier ~= "Artisan", "artisan needs 35"); if w.tier == "Expert" then sawE = true end end
+assert(sawE, "expert allowed at 34")
+ns.char.levelOverride = nil; ns.dirty = true; ns.Refresh(); wipe(ns.char.run)
+-- completed writs are left out for good
+local firstQ = res.days[1].qids[1]; DONE[firstQ] = true; ns.dirty = true; ns.Refresh()
+for _, d in ipairs(ns.ExaltedPlan(nil).days) do for _, q in ipairs(d.qids) do assert(q ~= firstQ, "completed writ planned") end end
+DONE[firstQ] = nil; ns.dirty = true; ns.Refresh()
 local res2 = ns.ExaltedPlan(20 * 10000)
-print(("20g/day: %d days, total %dg"):format(#res2.days, res2.total / 10000))
-for _, d in ipairs(res2.days) do assert(d.cost <= 200000, "daily budget") end
-local seen = {}; for _, q in ipairs(res2.days[2].qids) do assert(not seen[q], "dup in day"); seen[q] = true end
-ns.char.dailyBudget = 20; ns.ShowPage("exalted"); ns.char.dailyBudget = 0.01; ns.ShowPage("exalted")
+print(("20g total: %d steps, %d writs, total %dg"):format(#res2.days, res2.n, res2.total / 10000))
+assert(res2.total <= 200000 and not res2.complete, "total budget")
+ns.char.exBudget = 20; ns.ShowPage("exalted"); ns.char.exBudget = 0.01; ns.ShowPage("exalted"); ns.char.exBudget = nil
 -- exalted already
 C_Reputation.GetFactionDataByID = function() return { name = "x", currentStanding = 999, currentReactionThreshold = 0, nextReactionThreshold = 1000, reaction = 8 } end
 ns.ShowPage("exalted"); assert(ns.ExaltedPlan(nil).start == 0)
@@ -220,10 +251,10 @@ local w = ns.byQid[base.days[1].qids[1]]
 BAGS[w.wid] = 3; BAGS[w.iid] = 3; ns.Refresh()
 local withStock = ns.ExaltedPlan(nil)
 local saved = base.total - withStock.total
-local expect = 3 * ns.Price(w, true) + 3 * ns.Price(w, false) * 1
-print(("3 spare copies of %s save %d copper over the plan (expected about %d)"):format(w.name, saved, expect))
+local expect = ns.Price(w, true) + ns.Price(w, false) * (w.qty or 1) -- one-time: only one copy is used
+print(("3 copies of %s in bags save %d copper over the plan (expected about %d)"):format(w.name, saved, expect))
 assert(saved > 0 and math.abs(saved - expect) < 2, "stock carry-over")
-for _, d in ipairs(withStock.days) do local seen = {} for _, q in ipairs(d.qids) do assert(not seen[q], "named writ twice in a day"); seen[q] = true end end
+for _, d in ipairs(withStock.days) do local seen = {} for _, q in ipairs(d.qids) do assert(not seen[q], "named writ twice"); seen[q] = true end end
 BAGS[w.wid] = nil; BAGS[w.iid] = nil
 print("DUPLICATE TESTS PASSED")
 -- duplicate reminder renders
@@ -269,7 +300,7 @@ Auctionator = { API = { v1 = {
   GetAuctionPriceByItemID = function(c, id) return PRICE_OVERRIDE and PRICE_OVERRIDE[id] end,
   ConvertToSearchString = function(c, t) return t.searchString .. "|" .. t.quantity end,
   CreateShoppingList = function(c, n, terms) SHOP = { n, terms } end } } }
-ns.db.source = "auto"; ns.char.dailyBudget = nil; ns.dirty = true
+ns.db.source = "auto"; ns.char.exBudget = nil; ns.dirty = true
 ns.ShowPage("exalted")
 ns.OpenExDay(2); local d = ns.lastExDay
 assert(d and #d.qids > 0, "day detail")

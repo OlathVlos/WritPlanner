@@ -15,7 +15,8 @@ Owner: Bill (GitHub OlathVlos). Explain things plainly; he isn't a developer.
 - Modern auction house. A full browse (`C_AuctionHouse.SendBrowseQuery` with an empty search, then `RequestMoreBrowseResults`) returns every item with min price and quantity: ~51 pages, ~25k listings, ~23 s.
 - `GetRealmName()` returns an empty string, so scans are keyed `Forever-<Faction>`; old `-<Faction>` keys get migrated.
 - Writ rep factions: 2586 Azeroth Commerce Authority (Alliance), 2587 Durotar Supply and Logistics (Horde).
-- Each named writ can be handed in once per day; duplicate copies wait for later days. Waylaid Crates have no daily limit. Artisan crate Favor (20) is an estimate.
+- Since the 8 Dec 2026 hotfix writs are **one-time quests** per character (`QuestDone(qid)` stays true), rep 175 / 225 / 300 by tier, Expert needs level 20 and Artisan 35, and each pays up to 1g / 2g 50s / 6g (`ns.MINLV`, `ns.PAY` in Core.lua). Two new one-time quests: You're Hired! (3,000 rep) and Special Deliveries (4,000 rep), `ns.QUEST_REP`. Waylaid Crates have no daily limit. Artisan crate Favor (20) is an estimate.
+- Road to Exalted (`ns.ExaltedPlan(totalBudget)`) uses each writ once and returns steps in `res.days` (old name kept) that end at each new standing.
 
 ## Files
 | File | What it does |

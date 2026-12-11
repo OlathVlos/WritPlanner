@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2 — 2026-12-12
+Updated for the WoW Forever hotfix of 8 December 2026:
+- Writ reputation is now 175 (Journeyman), 225 (Expert) and 300 (Artisan), up from 75 / 125 / 200.
+- Writs are **one-time quests**: Writ Planner reads which ones your character has completed from the quest log and leaves them out of every plan for good. The "one hand-in per day" reminders are gone; extra copies of a completed writ are flagged so you can sell them.
+- Expert writs need level 20 and Artisan writs level 35; plans skip writs your level can't do yet, and the tooltip says why.
+- Tooltips and run totals show the gold each writ pays back when handed in (up to 1g / 2g 50s / 6g).
+- **Road to Exalted** is no longer day by day: it takes the cheapest writs you haven't done, each once, until Exalted, and groups them into steps that end at each new standing. Any step can be loaded as a run. The budget is now a total budget. If you run out of writs it says where you'd stop.
+- New **Quests** button on Road to Exalted counts the 7,000 rep from the two new one-time quests, You're Hired! and Special Deliveries.
+- How to use has a "What changed on 8 December" section.
+
 ## 1.0.1 — 2026-12-09
 - My writs: the Danger and Item cost columns no longer overlap.
 - Plan your run and Find writs show the item cost and the writ cost in their own columns, next to the total. Both sort on click. "have" means you already have it (or are not buying it in your Writs setting).

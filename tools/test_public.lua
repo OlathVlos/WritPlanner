@@ -78,7 +78,7 @@ print(("rep-only plan: %d writs, +%d rep, spent %d"):format(n, rep, spent))
 assert(n > 0 and rep >= 1000 and spent == 0)
 local prev = 999; for _, q in ipairs(ns.char.run) do local r = ns.byQid[q].rep; assert(r <= prev, "highest rep first"); prev = r end
 C_Reputation.GetFactionDataByID = function() return { name = "D", currentStanding = 2000, currentReactionThreshold = 0, nextReactionThreshold = 3000, reaction = 4 } end
-local res = ns.ExaltedPlan(nil); print("rep-only exalted days:", #res.days, "total cost", res.total); assert(res.complete and res.total == 0)
+local res = ns.ExaltedPlan(nil); print("rep-only exalted steps:", #res.days, "writs", res.n, "total cost", res.total); assert(#res.days > 0 and res.total == 0)
 for _, p in ipairs({ "plan", "exalted", "favor", "owned", "all", "shop", "settings", "plan" }) do ns.ShowPage(p) end
 ns.OpenExDay(1); ns.ShowPage("exalted")
 -- My writs with no prices anywhere: still lists the writs, items show as unpriced

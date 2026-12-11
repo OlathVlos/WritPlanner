@@ -85,11 +85,14 @@ local function WritTooltip(w, tt)
   tt:AddDoubleLine("In bags", ("writ %d · item %d"):format(w.haveWrit or 0, w.haveItem or 0), 0.78, 0.72, 0.67, 1, 1, 1)
   if (w.bankWrit or 0) + (w.bankItem or 0) > 0 then tt:AddDoubleLine("In bank", ("writ %d · item %d"):format(w.bankWrit or 0, w.bankItem or 0), 0.78, 0.72, 0.67, 1, 1, 1) end
   if not w.factionOk then tt:AddLine("Game data lists rep for " .. w.only .. " only", 1, 0.3, 0.3) end
-  if w.done then tt:AddLine("Turned in today", 0.36, 0.79, 0.42) end
+  if w.done then tt:AddLine("Already completed on this character", 0.36, 0.79, 0.42) end
+  local L = ns.char and ns.char.levelOverride or ns.PlayerLevel()
+  if not ns.TierOk(w, L) then tt:AddLine(("Needs level %d (%s writ)"):format(ns.MINLV[w.tier], w.tier), 1, 0.3, 0.3) end
+  if ns.PAY[w.tier] then tt:AddDoubleLine("Pays when handed in", "up to " .. ns.Money(ns.PAY[w.tier]), 0.78, 0.72, 0.67) end
   if (w.haveWrit or 0) > 1 then
-    tt:AddLine(("You have %d copies: only 1 can be handed in today."):format(w.haveWrit), 1, 0.6, 0.24, true)
+    tt:AddLine(("You have %d copies: each writ can only be completed once, so the extras can't be handed in."):format(w.haveWrit), 1, 0.6, 0.24, true)
   end
-  tt:AddLine("One hand-in per day for each named writ. Extra copies wait for another day.", 0.54, 0.51, 0.47, true)
+  tt:AddLine("Each writ can be completed once per character.", 0.54, 0.51, 0.47, true)
 end
 
 ---------------------------------------------------------------------------
@@ -163,7 +166,7 @@ titleScan:SetSize(110, 20)
 titleScan:SetPoint("TOPRIGHT", -32, -10)
 titleScan:SetScript("OnClick", function() if ns.Scan then ns.Scan:Start() end end)
 titleScan:Hide()
-topNote:SetText("|cffe9bd78Reminder:|r |cfff3ebe2each named writ: one hand-in per day. Extras wait.|r")
+topNote:SetText("|cffe9bd78One time only:|r |cfff3ebe2each writ once per character. Expert needs level 20, Artisan 35.|r")
 titleScan:SetScript("OnEnter", function(self)
   GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
   GameTooltip:AddLine("Scan auction house prices")
@@ -562,7 +565,7 @@ local clearBtn = Button(P, "Clear run", 90, function()
   ns.ClearRun(); ns.UpdateUI()
 end)
 clearBtn:SetPoint("BOTTOMLEFT", 14, 12)
-local nextBtn = Button(P, "Plan another run today", 160, function()
+local nextBtn = Button(P, "Plan the next run", 130, function()
   ns.NextRun()
   local b, t = readInputs()
   ns.Refresh()
@@ -581,7 +584,7 @@ Tooltip(ticksBtn, function(_, tt)
 end)
 Tooltip(nextBtn, function(_, tt)
   tt:AddLine("Plan another run")
-  tt:AddLine("Leaves out the writs in this run and plans the next cheapest ones.", 1, 1, 1, true)
+  tt:AddLine("Leaves out the writs in this run and plans the next cheapest ones. Writs you've completed are always left out.", 1, 1, 1, true)
 end)
 local wpBtn = Button(P, "Waypoints", 90, function()
   local n, multi = ns.WaypointRun()
@@ -610,21 +613,22 @@ local function UpdatePlan()
     return
   end
   for _, b in ipairs({ clearBtn, wpBtn, ahBtn, ticksBtn }) do b:Enable() end
-  local total, rep, left, leftCost, nDone, unknown = 0, 0, 0, 0, 0, false
+  local total, rep, left, leftCost, nDone, unknown, pay = 0, 0, 0, 0, 0, false, 0
   for _, w in ipairs(run) do
     local _, _, d = ns.Ticks(w)
     rep = rep + w.rep
+    pay = pay + (ns.PAY[w.tier] or 0)
     if w.cost then total = total + w.cost else unknown = true end
     if d then nDone = nDone + 1 else left = left + 1; leftCost = leftCost + (w.cost or 0) end
   end
   local extra = 0
   for _, w in ipairs(run) do if (w.haveWrit or 0) > 1 then extra = extra + w.haveWrit - 1 end end
-  dupNote:SetText(ns.repOnly and (C.warn .. "No price addon found, so plans go by rep only (fewest turn-ins) and costs show as \226\128\147. Open the auction house and press Scan AH prices (top right), or install Auctionator, GoldScout or TSM.|r") or (extra > 0 and (C.warn .. ("You have %d spare writ cop%s in your bags: only one of each can be handed in today.|r"):format(extra, extra == 1 and "y" or "ies")) or ""))
-  summary:SetText(("%s%d writs|r  ·  cost %s  ·  %s+%d rep|r  ·  %d of %d turned in"):format(
-    C.ink, #run, ns.Money(total), C.good, rep, nDone, #run) .. (unknown and (C.warn .. "  (some prices missing)|r") or ""))
+  dupNote:SetText(ns.repOnly and (C.warn .. "No price addon found, so plans go by rep only (fewest turn-ins) and costs show as \226\128\147. Open the auction house and press Scan AH prices (top right), or install Auctionator, GoldScout or TSM.|r") or (extra > 0 and (C.warn .. ("You have %d extra writ cop%s in your bags: each writ can only be completed once, so you can sell the extras.|r"):format(extra, extra == 1 and "y" or "ies")) or ""))
+  summary:SetText(("%s%d writs|r  ·  cost %s  ·  %s+%d rep|r  ·  pays back up to %s  ·  %d of %d turned in"):format(
+    C.ink, #run, ns.Money(total), C.good, rep, ns.Money(pay), nDone, #run) .. (unknown and (C.warn .. "  (some prices missing)|r") or ""))
   if left == 0 then
     done:Show(); still:SetText("")
-    doneText:SetText(C.good .. "Run complete!|r  +" .. rep .. " rep. Clear it, or plan another run today.")
+    doneText:SetText(C.good .. "Run complete!|r  +" .. rep .. " rep. These writs are done for good. Clear it, or plan the next run.")
     nextBtn:Enable(); ahBtn:Disable(); wpBtn:Disable()
   else
     done:Hide(); nextBtn:Disable()
@@ -774,7 +778,7 @@ end, function(r, w)
   r.w = w
   local inRun = ns.InRun(w.qid)
   r.mark:SetText(inRun and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t" or "")
-  local flag = w.done and (C.good .. " (done today)|r") or (not w.factionOk and (C.warn .. " (other faction rep)|r") or "")
+  local flag = w.done and (C.good .. " (completed)|r") or (not w.factionOk and (C.warn .. " (other faction rep)|r") or "")
   r.name:SetText((TIERC[w.tier] or C.ink) .. w.name .. "|r" .. flag)
   r.rep:SetText(C.ink .. w.rep .. "|r")
   local dk, dl = ns.Danger(w, L)
@@ -833,18 +837,18 @@ end
 -- Page: Road to Exalted
 ---------------------------------------------------------------------------
 local E = pages.exalted
-local exDay -- selected day index (detail view), or nil for the day list
+local exDay -- selected step index (detail view), or nil for the step list
 local exHead = Text(E, "GameFontNormal")
 exHead:SetPoint("TOPLEFT", 16, -10)
 exHead:SetText(C.title .. "Road to Exalted|r")
 local dailyBox = Edit(E, 70, true)
 dailyBox:SetPoint("TOPLEFT", 18, -46)
-Label(E, "Daily budget (gold)", dailyBox, -4)
+Label(E, "Total budget (gold)", dailyBox, -4)
 local exPlan
 local exBuild = Button(E, "Build plan", 100, function()
   dailyBox:ClearFocus()
   local g = tonumber(dailyBox:GetText())
-  ns.char.dailyBudget = g
+  ns.char.exBudget = g
   ns.dirty = true
   exPlan = nil
   exDay = nil
@@ -852,11 +856,21 @@ local exBuild = Button(E, "Build plan", 100, function()
 end)
 exBuild:SetPoint("LEFT", dailyBox, "RIGHT", 12, 0)
 dailyBox:SetScript("OnEnterPressed", function() exBuild:Click() end)
+local questBtn = Button(E, "Quests: not counted", 150, function()
+  ns.char.countQuests = not ns.char.countQuests
+  exDay = nil
+  ns.UpdateUI()
+end)
+questBtn:SetPoint("LEFT", exBuild, "RIGHT", 8, 0)
+Tooltip(questBtn, function(_, tt)
+  tt:AddLine("You're Hired! and Special Deliveries")
+  tt:AddLine("Two one-time quests from the 8 December hotfix: You're Hired! (3,000 rep, after Shipping Label: turn in 3 more stocked Waylaid Crates) and Special Deliveries (4,000 rep: fulfil 3 writs). Turn this on if you haven't done them yet, to count their 7,000 rep.", 1, 1, 1, true)
+end)
 local exNote = Text(E, "GameFontDisableSmall")
-exNote:SetPoint("LEFT", exBuild, "RIGHT", 12, 0)
-exNote:SetWidth(BW - 250)
+exNote:SetPoint("LEFT", questBtn, "RIGHT", 10, 0)
+exNote:SetWidth(BW - 410)
 exNote:SetWordWrap(true)
-exNote:SetText("Blank = no daily limit. Reminder: each named writ can only be handed in once a day, and extra copies wait for another day. The plan fills each day with the cheapest writs and uses your spare copies first. Uses your buy mode and level from Plan your run.")
+exNote:SetText("Blank = no limit. Each writ can be completed once per character, so this takes the cheapest writs you haven't done until Exalted. Uses your buy mode and level from Plan your run.")
 
 local exSummary = Text(E, "GameFontHighlight")
 exSummary:SetPoint("TOPLEFT", 16, -76)
@@ -866,7 +880,7 @@ exSummary:SetWordWrap(true)
 local hdr3 = CreateFrame("Frame", nil, E)
 hdr3:SetPoint("TOPLEFT", 10, -112)
 hdr3:SetSize(BW - 40, 16)
-for _, c in ipairs({ { "Day", 6 }, { "Writs", 56 }, { "Rep", 110 }, { "Cost", 170 }, { "Total rep", 270 }, { "Reaches", 360 } }) do
+for _, c in ipairs({ { "Step", 6 }, { "Writs", 56 }, { "Rep", 110 }, { "Cost", 170 }, { "Total rep", 270 }, { "Reaches", 360 } }) do
   local fs = Text(hdr3, "GameFontNormalSmall"); fs:SetPoint("LEFT", c[2], 0); fs:SetText(c[1])
 end
 
@@ -881,14 +895,14 @@ local exList = CreateList(E, BW - 46, function(r)
     local d = self:GetParent().d
     wipe(ns.char.run)
     for _, q in ipairs(d.qids) do tinsert(ns.char.run, q) end
-    ns.Print(("Day %d loaded into Plan your run (%d writs)."):format(self:GetParent().i, #d.qids))
+    ns.Print(("Step %d loaded into Plan your run (%d writs)."):format(self:GetParent().i, #d.qids))
     ns.ShowPage("plan")
   end)
   r.load:SetHeight(20)
   r.load:SetPoint("RIGHT", -4, 0)
   r:SetScript("OnClick", function(self) ns.OpenExDay(self.i) end)
   Tooltip(r, function(self, tt)
-    tt:AddLine(("Day %d: %d writs"):format(self.i, #self.d.qids), 0.91, 0.74, 0.47)
+    tt:AddLine(("Step %d: %d writs"):format(self.i, #self.d.qids), 0.91, 0.74, 0.47)
     tt:AddLine("Click to see items and prices", 0.6, 0.8, 1)
     for k, q in ipairs(self.d.qids) do
       local w = ns.byQid[q]
@@ -905,22 +919,22 @@ end, function(r, d, i)
   r.cum:SetText(C.mute .. d.cum .. "|r")
   local names = {}
   for _, rr in ipairs(d.reachedAll or {}) do tinsert(names, ns.StandingName(rr)) end
-  r.reach:SetText(#names > 0 and ((d.reached >= 8 and C.title or C.good) .. table.concat(names, ", ") .. "|r") or "")
-  r.load:SetShown(i == 1) -- the plan rebuilds from your live rep each day, so day 1 is always today
+  r.reach:SetText(#names > 0 and ((d.reached >= 8 and C.title or C.good) .. table.concat(names, ", ") .. "|r") or (C.mute .. "not yet|r"))
+  r.load:SetShown(true) -- any step can be loaded as a run
 end)
 exList:SetPoint("TOPLEFT", 10, -130)
 exList:SetPoint("BOTTOMRIGHT", -30, 30)
 local exFoot = Text(E, "GameFontDisableSmall")
 exFoot:SetPoint("BOTTOMLEFT", 16, 10)
 exFoot:SetWidth(BW - 32)
-exFoot:SetText("Click a day to see its items and live prices. Buying many of one item can push its price up, so later days may cost more.")
+exFoot:SetText("Click a step to see its writs and live prices. Buying many of one item can push its price up, so later steps may cost more.")
 
--- Day detail view: that day's writs with live item and writ prices
+-- Step detail view: that step's writs with live item and writ prices
 local exDetail = CreateFrame("Frame", nil, E)
 exDetail:SetPoint("TOPLEFT", 0, -106)
 exDetail:SetPoint("BOTTOMRIGHT", 0, 28)
 exDetail:Hide()
-local backBtn = Button(exDetail, "< All days", 90, function() exDay = nil; ns.UpdateUI() end)
+local backBtn = Button(exDetail, "< All steps", 90, function() exDay = nil; ns.UpdateUI() end)
 backBtn:SetPoint("TOPLEFT", 14, -2)
 local dayTitle = Text(exDetail, "GameFontHighlight")
 dayTitle:SetPoint("LEFT", backBtn, "RIGHT", 12, 0)
@@ -961,8 +975,9 @@ dayList:SetPoint("BOTTOMRIGHT", -30, 4)
 function ns.OpenExDay(i) exDay = i; ns.UpdateUI() end
 
 local function UpdateExalted()
-  if not dailyBox:HasFocus() then dailyBox:SetText(ns.char.dailyBudget and tostring(ns.char.dailyBudget) or "") end
-  local res = ns.ExaltedPlan(ns.char.dailyBudget and ns.char.dailyBudget * 10000 or nil)
+  if not dailyBox:HasFocus() then dailyBox:SetText(ns.char.exBudget and tostring(ns.char.exBudget) or "") end
+  questBtn:SetText(ns.char.countQuests and "Quests: +7,000 counted" or "Quests: not counted")
+  local res = ns.ExaltedPlan(ns.char.exBudget and ns.char.exBudget * 10000 or nil)
   local d = exDay and res.days[exDay]
   ns.lastExDay = d
   if exDay and not d then exDay = nil end
@@ -971,35 +986,43 @@ local function UpdateExalted()
     local rows = {}
     for _, q in ipairs(d.qids) do tinsert(rows, { w = ns.byQid[q], c = d.costs[q], b = d.buy[q] }) end
     dayList:SetData(rows)
-    dayTitle:SetText(("Day %d: %d writs  ·  %s+%d rep|r  ·  %s"):format(exDay, #d.qids, C.good, d.rep, ns.Money(d.cost)))
+    dayTitle:SetText(("Step %d: %d writs  ·  %s+%d rep|r  ·  %s"):format(exDay, #d.qids, C.good, d.rep, ns.Money(d.cost)))
     local idx = exDay
     sendDay:SetScript("OnClick", function()
-      local _, m = ns.SendListToAuctionator(("Writ Planner Day %d"):format(idx), ns.DayNeeds(d)); ns.Print(m)
+      local _, m = ns.SendListToAuctionator(("Writ Planner Step %d"):format(idx), ns.DayNeeds(d)); ns.Print(m)
     end)
     useDay:SetScript("OnClick", function()
       wipe(ns.char.run)
       for _, q in ipairs(d.qids) do tinsert(ns.char.run, q) end
-      ns.Print(("Day %d loaded into Plan your run (%d writs)."):format(idx, #d.qids))
+      ns.Print(("Step %d loaded into Plan your run (%d writs)."):format(idx, #d.qids))
       exDay = nil
       ns.ShowPage("plan")
     end)
   end
   exList:SetData(res.days)
   local startTxt = ("%s %d"):format(ns.StandingName(res.reaction), res.cur or 0)
+  local questTxt = res.quests > 0 and (" (7,000 of it from the two quests)") or ""
+  local locked = res.locked > 0 and (C.mute .. (" %d more writ%s open up at a higher level (Expert 20, Artisan 35)."):format(res.locked, res.locked == 1 and "" or "s") .. "|r") or ""
+  local short = ""
+  if not res.complete then
+    short = C.warn .. (" You run out of writs at %d rep (%s). Writs are one time only now, so the rest has to come from other sources%s.|r"):format(
+      res.gained, ns.StandingName(res.reachedNow), res.quests > 0 and "" or ", such as You're Hired! and Special Deliveries (7,000 rep)")
+    if ns.char.exBudget and res.avail > res.gained - res.quests then
+      short = C.warn .. (" Your budget runs out at %d rep (%s).|r"):format(res.gained, ns.StandingName(res.reachedNow))
+    end
+  end
   if res.start <= 0 then
     exSummary:SetText(C.title .. "You're already Exalted.|r")
-  elseif #res.days == 0 then
-    exSummary:SetText(C.warn .. "No writs fit that daily budget at your level. Raise the budget or check prices.|r")
+  elseif res.n == 0 and not res.complete then
+    exSummary:SetText(C.warn .. "No writs fit at your level and budget. Raise the budget or check your level.|r" .. locked)
+  elseif ns.repOnly then
+    exSummary:SetText(("From %s%s|r: %s%d rep|r to Exalted%s. %s%d writs|r. "):format(C.ink, startTxt, C.good, res.start, questTxt, C.ink, res.n)
+      .. C.warn .. "No price addon found, so plans go by rep only (fewest turn-ins) and costs show as \226\128\147. Open the auction house and press Scan AH prices (top right), or install Auctionator, GoldScout or TSM.|r" .. short .. locked)
   else
-    local days = #res.days
-    if ns.repOnly then
-      exSummary:SetText(("From %s%s|r: %s%d rep|r to Exalted in %s%d day%s|r. "):format(C.ink, startTxt, C.good, res.start, C.ink, #res.days, #res.days == 1 and "" or "s") .. C.warn .. "No price addon found, so plans go by rep only (fewest turn-ins) and costs show as \226\128\147. Open the auction house and press Scan AH prices (top right), or install Auctionator, GoldScout or TSM.|r")
-    else
-    exSummary:SetText(("From %s%s|r: %s%d rep|r to Exalted. %s%d day%s|r, about %s in total (avg %s a day)."):format(
-      C.ink, startTxt, C.good, res.start, C.ink, days, days == 1 and "" or "s", ns.Money(res.total), ns.Money(res.total / days))
-      .. (res.complete and "" or (C.warn .. " Stops at 365 days: raise the daily budget.|r"))
+    exSummary:SetText(("From %s%s|r: %s%d rep|r to Exalted%s. %s%d writs|r, about %s to buy; they pay back up to %s."):format(
+      C.ink, startTxt, C.good, res.start, questTxt, C.ink, res.n, ns.Money(res.total), ns.Money(res.pay))
+      .. short .. locked
       .. (res.guessed and (C.warn .. " (Couldn't read your rep: assumed Neutral 0.)|r") or ""))
-    end
   end
 end
 
@@ -1284,7 +1307,7 @@ end, function(r, w)
   r.w = w
   local bw, bi = w.bankWrit or 0, w.bankItem or 0
   local n, qty, have = (w.haveWrit or 0) + bw, w.qty or 1, (w.haveItem or 0) + bi
-  local flag = w.done and (C.good .. " done today|r") or (not w.factionOk and (C.warn .. " no rep|r") or "")
+  local flag = w.done and (C.good .. " completed|r") or (not w.factionOk and (C.warn .. " no rep|r") or "")
   if (w.haveWrit or 0) == 0 then flag = flag .. C.title .. " in bank|r" end
   r.name:SetText((w.done and C.mute or (TIERC[w.tier] or C.ink)) .. w.name .. "|r" .. (n > 1 and (C.warn .. " ×" .. n .. "|r") or "") ..
     "  " .. C.mute .. "+" .. w.rep .. "|r" .. flag)
@@ -1327,8 +1350,8 @@ local function UpdateOwned()
       C.good, s.rep, ns.Money(s.buy)) .. (s.unpriced > 0 and (C.warn .. (" (%d without a price)"):format(s.unpriced) .. "|r") or ""))
     local notes = { "Read automatically from your bags and bank, sorted by continent and zone so you can follow it as a route." }
     if s.inBank > 0 then tinsert(notes, C.title .. ("%d writ%s in your bank: take %s out before you go."):format(s.inBank, s.inBank == 1 and " is" or "s are", s.inBank == 1 and "it" or "them") .. "|r") end
-    if s.spares > 0 then tinsert(notes, C.warn .. ("%d spare cop%s: only one of each writ can be handed in a day."):format(s.spares, s.spares == 1 and "y" or "ies") .. "|r") end
-    if s.doneToday > 0 then tinsert(notes, ("%d already handed in today: they wait for the daily reset."):format(s.doneToday)) end
+    if s.spares > 0 then tinsert(notes, C.warn .. ("%d extra cop%s: each writ can only be completed once, so you can sell the extras."):format(s.spares, s.spares == 1 and "y" or "ies") .. "|r") end
+    if s.doneToday > 0 then tinsert(notes, C.warn .. ("%d already completed on this character: they can't be handed in again, so you can sell them."):format(s.doneToday) .. "|r") end
     if s.otherFaction > 0 then tinsert(notes, C.warn .. ("%d give no rep for your faction."):format(s.otherFaction) .. "|r") end
     ownSub:SetText(table.concat(notes, " "))
   end
@@ -1476,11 +1499,16 @@ end
 ---------------------------------------------------------------------------
 local HELP = {
   { "h", "How to use Writ Planner" },
-  { "p", "A |cffe9bd78Craftsman's Writ|r asks for a crafted item. Take the writ |cffe9bd78and|r the item to the turn-in NPC to get reputation. Each named writ can only be handed in |cffe9bd78once a day|r." },
+  { "p", "A |cffe9bd78Craftsman's Writ|r asks for a crafted item. Take the writ |cffe9bd78and|r the item to the turn-in NPC to get reputation. Since the 8 December hotfix each writ can be completed |cffe9bd78once per character|r, and Writ Planner reads which ones you've done from your quest log." },
+  { "s", "What changed on 8 December" },
+  { "o", "Journeyman", "175 rep (was 75), pays up to 1g, any level." },
+  { "o", "Expert", "225 rep (was 125), pays up to 2g 50s, needs level 20." },
+  { "o", "Artisan", "300 rep (was 200), pays up to 6g, needs level 35." },
+  { "p", "Writs used to be daily; now each one is |cffe9bd78one time only|r, so extra copies of a writ you've done can be sold. Two new one-time quests add more rep: |cffe9bd78You're Hired!|r (after Shipping Label: turn in 3 more stocked Waylaid Crates for 3,000 rep and 25 Merchant's Favor) and |cffe9bd78Special Deliveries|r (fulfil 3 writs for 4,000 rep and 30 Merchant's Favor)." },
   { "s", "Quick start" },
   { "p", "1. Open |cffe9bd78Plan your run|r, type a Budget, pick a Rep target and press Plan run. Your faction, rep and level are read from your character." },
   { "p", "2. Buy what the plan lists (Shopping list, or Send to Auctionator), then follow the route. The ticks fill in by themselves as writs and items reach your bags and as you hand them in." },
-  { "p", "3. For a longer goal use |cffe9bd78Road to Exalted|r. For writs you already carry, see |cffe9bd78My writs|r." },
+  { "p", "3. For a longer goal use |cffe9bd78Road to Exalted|r: the cheapest writs all the way to Exalted. For writs you already carry, see |cffe9bd78My writs|r." },
   { "s", "The Writs button: what are you buying?" },
   { "p", "Every writ needs two things: the |cffe9bd78writ|r itself and the |cffe9bd78item|r it asks for. The Writs button on Plan your run tells the planner which of the two you still have to buy, so it only counts that cost." },
   { "o", "Buy writ + item", "You buy both on the auction house. Cost = writ price + item price. The normal choice." },

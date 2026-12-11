@@ -173,7 +173,8 @@ function ns.GetRep()
   return nil
 end
 
--- A key that changes at each daily quest reset (manual ticks are cleared then).
+-- A key that changes at each daily quest reset (manual Got ticks are cleared then; completed writs
+-- come from the game's quest log and stay completed, since writs are one-time quests).
 local function ResetKey()
   if GetQuestResetTime then
     local ok, s = pcall(GetQuestResetTime)
@@ -325,6 +326,15 @@ function ns.Danger(w, L)
 end
 
 ---------------------------------------------------------------------------
+-- 8 December 2026 hotfix: writs are one-time quests, Expert needs level 20, Artisan 35,
+-- and each writ pays some gold (up to these amounts) when handed in.
+---------------------------------------------------------------------------
+ns.MINLV = { Expert = 20, Artisan = 35 }
+ns.PAY = { Journeyman = 10000, Expert = 25000, Artisan = 60000 }
+ns.QUEST_REP = 7000 -- "You're Hired!" (3000) + "Special Deliveries" (4000)
+function ns.TierOk(w, L) return (L or 60) >= (ns.MINLV[w.tier] or 0) end
+
+---------------------------------------------------------------------------
 -- Planner (greedy: cheapest gold per rep first, within budget, until target)
 ---------------------------------------------------------------------------
 function ns.Plan(budgetCopper, target)
@@ -335,7 +345,7 @@ function ns.Plan(budgetCopper, target)
   for _, w in ipairs(ns.list) do
     local levelOk = (not w.lo) or ((w.lo + w.hi) / 2 <= L + 5)
     if (w.cost or ns.repOnly) and not w.done and not c.excl[w.qid] and w.factionOk and levelOk
-       and (w.npc or showUnknown) then
+       and ns.TierOk(w, L) and (w.npc or showUnknown) then
       tinsert(cands, w)
     end
   end
@@ -595,7 +605,7 @@ function ns.RepToExalted()
   return reaction, cur, left
 end
 
--- Cost of one hand-in on a given day, using spare writs/items still in your bags first.
+-- Cost of one hand-in, using writs/items already in your bags first.
 local function dayCost(e, mode)
   if ns.repOnly then return 0 end
   local w, c = e.w, 0
@@ -613,69 +623,77 @@ local function dayCost(e, mode)
   return c
 end
 
-function ns.ExaltedPlan(dailyBudget)
+-- Road to Exalted (one-time writs): the cheapest writs not yet completed, each used once, until Exalted,
+-- the budget or the writs run out. Grouped into steps that end where a new standing is reached.
+-- res.days keeps its old name: each entry is now a step, not a day.
+function ns.ExaltedPlan(budget)
   local mode = ns.char.mode
   local L = ns.char.levelOverride or ns.PlayerLevel()
-  local reaction, cur, left, guessed = ns.RepToExalted()
-  local pool = {}
+  local reaction, cur, left0, guessed = ns.RepToExalted()
+  local Q = (ns.char.countQuests and left0 > 0) and ns.QUEST_REP or 0
+  local left = math.max(0, left0 - Q)
+  local res = { start = left0, quests = Q, reaction = reaction, cur = cur, guessed = guessed, days = {},
+                total = 0, pay = 0, n = 0, locked = 0, avail = 0, gained = Q }
+  if left0 <= 0 then res.complete = true; return res end
+  local cands = {}
   for _, w in ipairs(ns.list) do
     local levelOk = (not w.lo) or ((w.lo + w.hi) / 2 <= L + 5)
-    if w.factionOk and levelOk and (w.npc or ns.db.showUnknown) then
-      -- spare copies in bags carry over: one named writ per day, duplicates wait for later days
-      tinsert(pool, { w = w, writs = w.haveWrit or 0, items = w.haveItem or 0 })
+    if w.factionOk and not w.done and (w.npc or ns.db.showUnknown) then
+      if not ns.TierOk(w, L) then
+        res.locked = res.locked + 1
+      elseif levelOk then
+        local e = { w = w, writs = w.haveWrit or 0, items = w.haveItem or 0 }
+        local c = dayCost(e, mode)
+        if c then tinsert(cands, { e = e, w = w, c = c }); res.avail = res.avail + w.rep end
+      end
     end
   end
-  local res = { start = left, reaction = reaction, cur = cur, guessed = guessed, days = {}, total = 0 }
-  if left <= 0 then return res end
-  local gained, day = 0, 0
-  local thresholds, acc = {}, 0 -- rep gained at which each new standing is reached
-  local firstLeft = math.max(0, (STANDING_SIZE[reaction] or 0) - cur)
-  acc = firstLeft
-  for r = reaction + 1, 8 do thresholds[#thresholds + 1] = { r = r, at = acc }; acc = acc + (STANDING_SIZE[r] or 0) end
-  while gained < left and day < 365 do
-    day = day + 1
-    local cands = {}
-    for _, e in ipairs(pool) do
-      local c = dayCost(e, mode)
-      if c and not (day == 1 and e.w.done) then tinsert(cands, { e = e, w = e.w, c = c }) end
+  sort(cands, function(x, y)
+    local ra, rb = x.c / x.w.rep, y.c / y.w.rep
+    if ns.repOnly or ra == rb then
+      if x.w.rep ~= y.w.rep then return x.w.rep > y.w.rep end
+      return x.w.qid < y.w.qid
     end
-    sort(cands, function(a, b)
-      local ra, rb = a.c / a.w.rep, b.c / b.w.rep
-      if ns.repOnly or ra == rb then
-        if a.w.rep ~= b.w.rep then return a.w.rep > b.w.rep end
-        return a.w.qid < b.w.qid
+    return ra < rb
+  end)
+  -- writ rep needed (after the quests) to reach each standing
+  local thresholds, acc = {}, math.max(0, (STANDING_SIZE[reaction] or 0) - cur)
+  for r = reaction + 1, 8 do thresholds[#thresholds + 1] = { r = r, at = acc - Q }; acc = acc + (STANDING_SIZE[r] or 0) end
+  local gained = 0
+  local d = { qids = {}, rep = 0, cost = 0, costs = {}, buy = {} }
+  for _, e in ipairs(cands) do
+    if gained >= left then break end
+    if (not budget) or ns.repOnly or res.total + e.c <= budget then
+      local w = e.w
+      tinsert(d.qids, w.qid); d.rep = d.rep + w.rep; d.cost = d.cost + e.c; d.costs[w.qid] = e.c
+      d.buy[w.qid] = {
+        i = (mode ~= "writ") and math.max(0, (w.qty or 1) - e.e.items) or 0,
+        w = (mode ~= "item") and e.e.writs < 1,
+      }
+      res.total = res.total + e.c
+      res.pay = res.pay + (ns.PAY[w.tier] or 0)
+      res.n = res.n + 1
+      local before = gained
+      gained = gained + w.rep
+      for _, t in ipairs(thresholds) do
+        if gained >= t.at and before < t.at then
+          d.reached = t.r
+          d.reachedAll = d.reachedAll or {}
+          tinsert(d.reachedAll, t.r)
+        end
       end
-      return ra < rb
-    end)
-    local d = { qids = {}, rep = 0, cost = 0, costs = {}, buy = {} }
-    for _, e in ipairs(cands) do
-      if gained + d.rep >= left then break end
-      if (not dailyBudget) or d.cost + e.c <= dailyBudget then
-        tinsert(d.qids, e.w.qid); d.rep = d.rep + e.w.rep; d.cost = d.cost + e.c; d.costs[e.w.qid] = e.c
-        d.buy[e.w.qid] = {
-          i = (mode ~= "writ") and math.max(0, (e.w.qty or 1) - e.e.items) or 0,
-          w = (mode ~= "item") and e.e.writs < 1,
-        }
-        -- use up bag stock for this hand-in
-        if mode ~= "item" and e.e.writs > 0 then e.e.writs = e.e.writs - 1 end
-        if mode ~= "writ" then e.e.items = math.max(0, e.e.items - (e.w.qty or 1)) end
-      end
-    end
-    if d.rep == 0 then break end -- nothing affordable: stop
-    gained = gained + d.rep
-    d.cum = gained
-    for _, t in ipairs(thresholds) do
-      if gained >= t.at and (gained - d.rep) < t.at then
-        d.reached = t.r
-        d.reachedAll = d.reachedAll or {}
-        tinsert(d.reachedAll, t.r)
+      if d.reached then
+        d.cum = gained + Q
+        tinsert(res.days, d)
+        d = { qids = {}, rep = 0, cost = 0, costs = {}, buy = {} }
       end
     end
-    res.total = res.total + d.cost
-    tinsert(res.days, d)
   end
-  res.gained = gained
+  if #d.qids > 0 then d.cum = gained + Q; tinsert(res.days, d) end
+  res.gained = gained + Q
   res.complete = gained >= left
+  res.reachedNow = reaction
+  for _, t in ipairs(thresholds) do if gained >= t.at then res.reachedNow = t.r end end
   return res
 end
 
@@ -813,7 +831,7 @@ function ns.OwnedWrits()
       if w.done then s.doneToday = s.doneToday + 1
       elseif not w.factionOk then s.otherFaction = s.otherFaction + 1
       else
-        s.rep = s.rep + (w.rep or 0) -- one hand-in per named writ per day
+        s.rep = s.rep + (w.rep or 0) -- each writ can be completed once per character
         if need == 0 then s.ready = s.ready + 1 end
       end
     end
