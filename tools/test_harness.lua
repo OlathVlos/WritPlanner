@@ -448,3 +448,29 @@ end
 assert(#ns.helpLines > 15, "help lines")
 ns.ShowPage("plan"); ns.ShowPage("help")
 print("HELP PAGE PASSED")
+-- My crates: crates in bags + bank, cheapest fill per crate, materials in bags/bank count as free and are shared out
+local ns = NS
+for k in pairs(BAGS) do BAGS[k] = nil end
+ns.dirty = true; ns.Refresh(); ns.RefreshFavor()
+local list0 = ns.OwnedCrates(); assert(#list0 == 0, "no crates")
+ns.ShowPage("crates")
+local c1, c2 = ns.crates[1], ns.crates[9]
+BAGS[c1.cid] = 2; BAGS[c2.cid] = 1
+-- enough of c1's first fill option in bags for exactly one crate
+local o1 = c1.opts[1]; BAGS[o1.id] = o1.qty
+ns.dirty = true; ns.Refresh(); ns.RefreshFavor()
+local list, s, needs = ns.OwnedCrates()
+assert(#list == 2 and s.copies == 3, "two kinds, three crates")
+assert(s.favor == c1.favor * 2 + c2.favor, "favor total")
+local e1; for _, e in ipairs(list) do if e.c == c1 then e1 = e end end
+assert(e1 and e1.ready >= 1, "one crate filled from bags")
+local sum = 0; for _, e in ipairs(list) do sum = sum + e.cost end
+assert(sum == s.cost, "costs add up")
+local nb = 0; for _, b in ipairs(needs) do nb = nb + b.qty * (b.price or 0) end
+assert(nb == s.cost, "shopping list matches cost")
+print(("My crates: %d crates, +%d Favor, cost %d, ready %d, %d lines to buy"):format(s.copies, s.favor, s.cost, s.ready, #needs))
+ns.ShowPage("crates")
+SHOP = nil
+for k in pairs(BAGS) do BAGS[k] = nil end
+ns.dirty = true; ns.Refresh(); ns.RefreshFavor()
+print("MY CRATES PASSED")

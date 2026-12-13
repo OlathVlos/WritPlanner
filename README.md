@@ -26,6 +26,7 @@ It's the in-game companion to the Writ Run Planner web page.
 - **Find writs.** The same filters as the website: Writ, Item, Turn-in NPC, Tier, Rep, Continent and Zone. Typing in a box starts a new search; there's also Clear filters, and Reset all, which also clears the planner inputs. Zone levels are colour-coded against your level (Deadly / Risky / Even / Easy / Trivial), and you click a writ to add it to or remove it from your run.
 - **My writs.** Every writ already in your bags or bank, found automatically, in route order with the item to hand in, the NPC and zone, the danger level and what's still to buy. Bank items are marked so you remember to take them out. Waypoints and an Auctionator list for the missing items are one click each.
 - **How to use.** A plain guide to the Writs options (what you still have to buy) and the Merchant's Favor Crates options, with examples.
+- **My crates.** The Waylaid Crates in your bags and bank, the Favor they're worth and the cheapest way to fill each one, using materials you already have first. Sends what's missing to Auctionator.
 - **Shopping list.** What's left to buy, with one click to make an Auctionator shopping list for the auction house.
 - **Waypoints.** Adds TomTom waypoints for every turn-in, or a Blizzard map pin if TomTom isn't installed.
 - **Auction house scan.** Optional built-in price scan for players without a price addon, plus a **Writ Planner** button at the end of the auction house tab row.

@@ -581,6 +581,72 @@ function ns.FavorPlan(goal, buy)
   return res
 end
 
+-- My crates: Waylaid Crates in your bags and bank, each with its cheapest fill.
+-- Materials in your bags and bank count as free and are shared out crate by crate, cheapest Favor first.
+local TIER_ORDER = { Apprentice = 1, Journeyman = 2, Expert = 3, Artisan = 4 }
+function ns.OwnedCrates()
+  local L = ns.PlayerLevel()
+  local stock, buy = {}, {}
+  for _, c in ipairs(ns.crates) do
+    for _, o in ipairs(c.opts) do if stock[o.id] == nil then stock[o.id] = ItemCount(o.id, true) end end
+  end
+  local s = { kinds = 0, copies = 0, favor = 0, cost = 0, ready = 0, inBank = 0, unpriced = 0, lowLevel = 0, balance = ns.FavorBalance() }
+  local owned = {}
+  for _, c in ipairs(ns.crates) do
+    local bags = ItemCount(c.cid)
+    local total = max(bags, ItemCount(c.cid, true))
+    if total > 0 then
+      tinsert(owned, { c = c, n = total, bank = total - bags, fills = {}, cost = 0, favor = 0, ready = 0, unpriced = 0,
+                       levelOk = L >= (c.lvl or 1) })
+    end
+  end
+  sort(owned, function(a, b)
+    local pa, pb = a.c.perFill or math.huge, b.c.perFill or math.huge
+    if pa ~= pb then return pa < pb end
+    return a.c.cid < b.c.cid
+  end)
+  for _, e in ipairs(owned) do
+    for _ = 1, e.n do
+      -- cheapest option for this copy: a fill you already hold costs nothing, even without a price
+      local best, bestO, bestNeed
+      for _, o in ipairs(e.c.opts) do
+        local need = max(0, o.qty - (stock[o.id] or 0))
+        local cost = (need == 0) and 0 or (o.price and need * o.price)
+        if cost and (not best or cost < best) then best, bestO, bestNeed = cost, o, need end
+      end
+      if bestO then
+        stock[bestO.id] = max(0, (stock[bestO.id] or 0) - bestO.qty)
+        local f = e.fills[bestO.id]
+        if not f then f = { o = bestO, n = 0, buy = 0 }; e.fills[bestO.id] = f; tinsert(e.fills, f) end
+        f.n = f.n + 1; f.buy = f.buy + bestNeed
+        e.cost = e.cost + best
+        if bestNeed == 0 then e.ready = e.ready + 1 end
+        if bestNeed > 0 then
+          local b = buy[bestO.id] or { name = bestO.name, id = bestO.id, qty = 0, price = bestO.price }
+          b.qty = b.qty + bestNeed; buy[bestO.id] = b
+        end
+      else
+        e.unpriced = e.unpriced + 1
+      end
+      e.favor = e.favor + (e.c.favor or 0)
+    end
+    s.kinds, s.copies = s.kinds + 1, s.copies + e.n
+    s.favor, s.cost, s.ready = s.favor + e.favor, s.cost + e.cost, s.ready + e.ready
+    s.unpriced = s.unpriced + e.unpriced
+    if e.bank > 0 then s.inBank = s.inBank + e.bank end
+    if not e.levelOk then s.lowLevel = s.lowLevel + 1 end
+  end
+  sort(owned, function(a, b)
+    local ta, tb = TIER_ORDER[a.c.tier] or 9, TIER_ORDER[b.c.tier] or 9
+    if ta ~= tb then return ta < tb end
+    return a.c.name < b.c.name
+  end)
+  local needs = {}
+  for _, b in pairs(buy) do tinsert(needs, b) end
+  sort(needs, function(a, b) return a.name < b.name end)
+  return owned, s, needs
+end
+
 function ns.FavorNeeds(plan)
   local out = {}
   for id, b in pairs(plan.buy) do tinsert(out, { name = b.name, id = id, qty = b.qty, price = b.price, crate = b.crate }) end

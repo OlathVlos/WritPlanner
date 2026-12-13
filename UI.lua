@@ -203,7 +203,7 @@ local function ShowPage(key)
 end
 
 ns.ShowPage = function(k) ShowPage(k) end
-local NAV = { { "plan", "Plan your run" }, { "exalted", "Road to Exalted" }, { "favor", "Merchant's Favor" }, { "owned", "My writs" }, { "all", "Find writs" }, { "shop", "Shopping list" }, { "settings", "Settings" }, { "help", "How to use" } }
+local NAV = { { "plan", "Plan your run" }, { "exalted", "Road to Exalted" }, { "favor", "Merchant's Favor" }, { "owned", "My writs" }, { "crates", "My crates" }, { "all", "Find writs" }, { "shop", "Shopping list" }, { "settings", "Settings" }, { "help", "How to use" } }
 for i, n in ipairs(NAV) do
   local b = CreateFrame("Button", nil, nav)
   b:SetSize(NAVW - 8, 26)
@@ -1360,6 +1360,92 @@ local function UpdateOwned()
 end
 
 ---------------------------------------------------------------------------
+-- Page: My crates (Waylaid Crates in your bags or bank, with the cheapest fill for each)
+---------------------------------------------------------------------------
+local UpdateCrates
+do
+local K = pages.crates
+local crHead = Text(K, "GameFontHighlight")
+crHead:SetPoint("TOPLEFT", 16, -14)
+crHead:SetWidth(BW - 32)
+local crSub = Text(K, "GameFontDisableSmall")
+crSub:SetPoint("TOPLEFT", crHead, "BOTTOMLEFT", 0, -4)
+crSub:SetWidth(BW - 32)
+crSub:SetWordWrap(true)
+local crHdr = CreateFrame("Frame", nil, K)
+crHdr:SetPoint("TOPLEFT", 10, -62); crHdr:SetSize(BW - 46, 18)
+for _, h in ipairs({ { "Crate", 4 }, { "Favor", 214 }, { "Cheapest fill", 270 } }) do
+  local t = Text(crHdr, "GameFontNormalSmall"); t:SetPoint("LEFT", h[2], 0); t:SetText(h[1])
+end
+local crCostH = Text(crHdr, "GameFontNormalSmall", "RIGHT"); crCostH:SetPoint("RIGHT", -8, 0); crCostH:SetText("To buy")
+local CRATEC = { Apprentice = "|cffd8d8d8", Journeyman = TIERC.Journeyman, Expert = TIERC.Expert, Artisan = TIERC.Artisan }
+local crList = CreateList(K, BW - 46, function(r)
+  r.name = Text(r); r.name:SetPoint("LEFT", 4, 0); r.name:SetWidth(206)
+  r.favor = Text(r); r.favor:SetPoint("LEFT", 214, 0); r.favor:SetWidth(52)
+  r.fill = Text(r); r.fill:SetPoint("LEFT", 270, 0); r.fill:SetWidth(240)
+  r.cost = Text(r, nil, "RIGHT"); r.cost:SetPoint("RIGHT", -8, 0); r.cost:SetWidth(80)
+  Tooltip(r, function(self, tt)
+    local e = self.e
+    tt:AddLine(e.c.name, 0.91, 0.74, 0.47)
+    tt:AddDoubleLine("You have", ("%d (%d in bank)"):format(e.n, e.bank), 0.78, 0.72, 0.67, 1, 1, 1)
+    tt:AddDoubleLine("Favor each", e.c.favor .. (e.c.favorEst and " (estimate)" or ""), 0.78, 0.72, 0.67, 1, 1, 1)
+    if not e.levelOk then tt:AddLine(("Needs level %d to hand in"):format(e.c.lvl), 1, 0.3, 0.3) end
+    tt:AddLine(" ")
+    tt:AddLine("Fill with any one of these:", 0.91, 0.74, 0.47)
+    for _, o in ipairs(e.c.opts) do
+      local have = ns.ItemCount(o.id, true)
+      tt:AddDoubleLine(("%d× %s"):format(o.qty, o.name), ("have %d  ·  %s"):format(have, o.price and ns.Money(o.price * o.qty) or "no price"),
+        0.95, 0.92, 0.89, have >= o.qty and 0.36 or 0.78, have >= o.qty and 0.79 or 0.72, have >= o.qty and 0.42 or 0.67)
+    end
+    tt:AddLine("Materials in your bags and bank count as free.", 0.54, 0.51, 0.47, true)
+  end)
+end, function(r, e)
+  r.e = e
+  local c = e.c
+  r.name:SetText((CRATEC[c.tier] or C.ink) .. c.tier .. " " .. c.cat .. "|r" .. (e.n > 1 and (C.ink .. " ×" .. e.n .. "|r") or "") ..
+    (e.bank > 0 and (C.title .. " (" .. e.bank .. " in bank)|r") or "") .. ((not e.levelOk) and (C.warn .. " lvl " .. c.lvl .. "|r") or ""))
+  r.favor:SetText(C.good .. "+" .. e.favor .. "|r")
+  local parts = {}
+  for _, f in ipairs(e.fills) do
+    tinsert(parts, ((f.buy == 0) and C.good or C.ink) .. (f.o.qty * f.n) .. "× " .. f.o.name .. "|r")
+  end
+  if e.unpriced > 0 then tinsert(parts, C.warn .. e.unpriced .. " with no price|r") end
+  r.fill:SetText(table.concat(parts, C.mute .. ", |r"))
+  r.cost:SetText((e.cost == 0 and e.unpriced == 0) and (C.good .. "have it all|r") or ns.Money(e.cost))
+end)
+crList:SetPoint("TOPLEFT", 10, -82)
+crList:SetPoint("BOTTOMRIGHT", -30, 44)
+local crAH = Button(K, "Send materials to Auctionator", 210, function()
+  local _, m = ns.SendListToAuctionator("Writ Planner My crates", ns.lastCrateNeeds or {}); ns.Print(m)
+end)
+crAH:SetPoint("BOTTOMRIGHT", -14, 12)
+local crFav = Button(K, "Merchant's Favor", 130, function() ns.ShowPage("favor") end)
+crFav:SetPoint("BOTTOMLEFT", 14, 12)
+
+UpdateCrates = function()
+  ns.RefreshFavor()
+  local list, s, needs = ns.OwnedCrates()
+  ns.lastCrates, ns.lastCrateSummary, ns.lastCrateNeeds = list, s, needs
+  crList:SetData(list)
+  crHdr:SetShown(#list > 0)
+  if #list == 0 then
+    crHead:SetText(C.mute .. "No Waylaid Crates in your bags or bank.|r")
+    crSub:SetText("Crates you loot or buy show up here automatically, with the cheapest way to fill each one using what you already have. If something in your bank is missing, open your bank once.")
+  else
+    crHead:SetText(("%s%d|r crate%s  ·  %s+%d Merchant's Favor|r  ·  materials to buy: %s"):format(C.ink, s.copies, s.copies == 1 and "" or "s",
+      C.good, s.favor, ns.Money(s.cost)) .. (s.balance and (C.mute .. ("  ·  %d → %d Favor"):format(s.balance, s.balance + s.favor) .. "|r") or ""))
+    local notes = { "Read from your bags and bank. Each crate takes any one of its fill bundles; this picks the cheapest, using materials you already have first. Hover a crate for every option." }
+    if s.ready > 0 then tinsert(notes, C.good .. ("%d can be filled from what you have now."):format(s.ready) .. "|r") end
+    if s.inBank > 0 then tinsert(notes, C.title .. ("%d crate%s in your bank: take %s out first."):format(s.inBank, s.inBank == 1 and " is" or "s are", s.inBank == 1 and "it" or "them") .. "|r") end
+    if s.lowLevel > 0 then tinsert(notes, C.warn .. ("%d need a higher level to hand in."):format(s.lowLevel) .. "|r") end
+    if s.unpriced > 0 then tinsert(notes, C.warn .. ("%d have no price for any fill: scan the AH or check your price addon."):format(s.unpriced) .. "|r") end
+    crSub:SetText(table.concat(notes, " "))
+  end
+  crAH:SetEnabled(#needs > 0)
+end
+end
+
+---------------------------------------------------------------------------
 -- Page: Shopping list
 ---------------------------------------------------------------------------
 local S = pages.shop
@@ -1508,7 +1594,7 @@ local HELP = {
   { "s", "Quick start" },
   { "p", "1. Open |cffe9bd78Plan your run|r, type a Budget, pick a Rep target and press Plan run. Your faction, rep and level are read from your character." },
   { "p", "2. Buy what the plan lists (Shopping list, or Send to Auctionator), then follow the route. The ticks fill in by themselves as writs and items reach your bags and as you hand them in." },
-  { "p", "3. For a longer goal use |cffe9bd78Road to Exalted|r: the cheapest writs all the way to Exalted. For writs you already carry, see |cffe9bd78My writs|r." },
+  { "p", "3. For a longer goal use |cffe9bd78Road to Exalted|r: the cheapest writs all the way to Exalted. For writs you already carry, see |cffe9bd78My writs|r, and for Waylaid Crates you're carrying, |cffe9bd78My crates|r shows the cheapest way to fill each one." },
   { "s", "The Writs button: what are you buying?" },
   { "p", "Every writ needs two things: the |cffe9bd78writ|r itself and the |cffe9bd78item|r it asks for. The Writs button on Plan your run tells the planner which of the two you still have to buy, so it only counts that cost." },
   { "o", "Buy writ + item", "You buy both on the auction house. Cost = writ price + item price. The normal choice." },
@@ -1596,6 +1682,7 @@ local function updateUI()
   elseif current == "exalted" then UpdateExalted()
   elseif current == "favor" then UpdateFavor()
   elseif current == "owned" then UpdateOwned()
+  elseif current == "crates" then UpdateCrates()
   elseif current == "shop" then UpdateShop()
   elseif current == "settings" then UpdateSettings()
   elseif current == "help" then UpdateHelp() end
