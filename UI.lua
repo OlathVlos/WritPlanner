@@ -1699,15 +1699,18 @@ if ns.Scan then
   ns.Scan.status = function() if F:IsShown() then ns.UpdateUI() end end
 end
 
--- "Writ Planner" button at the end of the auction house tab row. A plain button anchored after the
--- last tab (not a real tab), so Blizzard's tab system and other addons' tabs are left untouched.
+-- "Writ Planner" button just above the top-right corner of the auction house window (like other
+-- addons' buttons up there). A fixed spot: the bottom tab row fills up with other addons' tabs and can
+-- run off the screen, so the button no longer looks for the last tab. Not a real tab, so Blizzard's
+-- tab system and other addons' tabs are left untouched.
 local ahButton
 local function PlaceAHButton()
-  local ah = AuctionHouseFrame
-  if not ah or ns.db.ahButton == false then
+  if ns.db.ahButton == false then
     if ahButton then ahButton:Hide() end
     return
   end
+  local ah = AuctionHouseFrame
+  if not ah then ns.LogError("AH button", "AuctionHouseFrame not found"); return end
   if not ahButton then
     ahButton = CreateFrame("Button", "WritPlannerAHButton", ah, "UIPanelButtonTemplate")
     ahButton:SetSize(100, 22)
@@ -1729,30 +1732,12 @@ local function PlaceAHButton()
     end)
     ahButton:SetScript("OnLeave", GameTooltip_Hide)
   end
-  -- find the right-most visible button sitting along the bottom edge (Blizzard's and other addons' tabs)
-  local best, bestR
-  local bottom = ah:GetBottom()
-  local function consider(f)
-    if f == ahButton or type(f) ~= "table" or not f.IsShown or not f:IsShown() or not f.GetRight then return end
-    local r, top = f:GetRight(), f:GetTop()
-    if r and top and bottom and top <= bottom + 6 and top >= bottom - 40 and (not bestR or r > bestR) then
-      best, bestR = f, r
-    end
-  end
-  if type(ah.Tabs) == "table" then for _, t in ipairs(ah.Tabs) do consider(t) end end
-  for _, child in ipairs({ ah:GetChildren() }) do consider(child) end
   ahButton:ClearAllPoints()
-  if best then
-    ahButton:SetPoint("LEFT", best, "RIGHT", 3, 0)
-  else
-    ahButton:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", 0, 2)
-  end
+  ahButton:SetPoint("BOTTOMRIGHT", ah, "TOPRIGHT", -30, 2)
   ahButton:Show()
 end
--- other addons add their tabs when the AH opens, so place ours after a short delay (and once more later)
 ns.OnAHShown = function()
-  C_Timer.After(0.3, PlaceAHButton)
-  C_Timer.After(2, PlaceAHButton)
+  C_Timer.After(0.3, ns.Guard("AH button", PlaceAHButton))
 end
 
 function ns.Toggle()

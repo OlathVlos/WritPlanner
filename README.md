@@ -11,7 +11,7 @@ It's the in-game companion to the Writ Run Planner web page.
   - [Auctionator](https://www.curseforge.com/wow/addons/auctionator) (uses your own auction house scans: scan regularly)
   - [TradeSkillMaster](https://www.tradeskillmaster.com/) with the TSM desktop app (market values)
 
-  **No price addon?** Open the auction house and press **Scan AH prices** (top of the Writ Planner window, or right-click the **Writ Planner** button at the end of the auction house tabs). It reads the lowest buyout and quantity for the ~280 items Writ Planner uses. It's read-only: it never buys, bids or posts. *Running TSM, Auctionator or GoldScout as well may give better results: they scan more often and track market values over time, while this scan is a snapshot of the cheapest listings right now.*
+  **No price addon?** Open the auction house and press **Scan AH prices** (top of the Writ Planner window, or right-click the **Writ Planner** button above the top-right corner of the auction house window). It reads the lowest buyout and quantity for the ~280 items Writ Planner uses. It's read-only: it never buys, bids or posts. *Running TSM, Auctionator or GoldScout as well may give better results: they scan more often and track market values over time, while this scan is a snapshot of the cheapest listings right now.*
 
   With no price addon and no scan, Writ Planner still works in **rep-only mode**: plans reach your rep target in the fewest turn-ins, and the checklist, waypoints, Road to Exalted and Find writs all work, but costs show as "–" and Merchant's Favor can't rank crates. No prices are bundled with the addon.
 - **Optional:** [TomTom](https://www.curseforge.com/wow/addons/tomtom) for waypoint arrows to every turn-in. Without it you get a Blizzard map pin to one turn-in at a time.
@@ -29,7 +29,7 @@ It's the in-game companion to the Writ Run Planner web page.
 - **My crates.** The Waylaid Crates in your bags and bank, the Favor they're worth and the cheapest way to fill each one, using materials you already have first. Sends what's missing to Auctionator.
 - **Shopping list.** What's left to buy, with one click to make an Auctionator shopping list for the auction house.
 - **Waypoints.** Adds TomTom waypoints for every turn-in, or a Blizzard map pin if TomTom isn't installed.
-- **Auction house scan.** Optional built-in price scan for players without a price addon, plus a **Writ Planner** button at the end of the auction house tab row.
+- **Auction house scan.** Optional built-in price scan for players without a price addon, plus a **Writ Planner** button just above the top-right corner of the auction house window.
 - **Standalone window.** Open it anywhere. It doesn't close your character, bags or other windows. Use the minimap button, the Addon Compartment or `/writplan`.
 
 ## Install

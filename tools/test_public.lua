@@ -176,13 +176,16 @@ for _, t in ipairs(timers) do t() end
 local b = WritPlannerAHButton
 assert(b and b.shown, "button shown")
 -- inspect anchor: our mock records SetPoint calls? patch to capture
-b.SetPoint = function(self, p, rel, rp) anchored = rel end
+local anchoredPoint, anchoredRel
+b.SetPoint = function(self, p, rel, rp) anchored, anchoredPoint, anchoredRel = rel, p, rp end
 for _, e in ipairs(EVENTS) do if e[2] == "AUCTION_HOUSE_CLOSED" then e[1].scripts.OnEvent(e[1], "AUCTION_HOUSE_CLOSED") end end
 timers = {}
 for _, e in ipairs(EVENTS) do if e[2] == "AUCTION_HOUSE_SHOW" then e[1].scripts.OnEvent(e[1], "AUCTION_HOUSE_SHOW") end end
 for _, t in ipairs(timers) do t() end
-assert(anchored == deals, "anchored after the last tab (Deals), not the off-row frame")
-print("anchored after:", anchored.name)
+assert(anchored == AuctionHouseFrame and anchoredPoint == "BOTTOMRIGHT" and anchoredRel == "TOPRIGHT", "fixed spot above the top-right corner")
+print("anchored above the auction house window's top-right corner")
+-- no auction house frame: logged, no error
+local keepAH = AuctionHouseFrame; AuctionHouseFrame = nil; timers = {}; ns.OnAHShown(); for _, t in ipairs(timers) do t() end; AuctionHouseFrame = keepAH
 -- right-click starts scan, left toggles window
 local wasShown = WritPlannerFrame.shown
 b.scripts.OnClick(b, "LeftButton"); assert(WritPlannerFrame.shown ~= wasShown)
