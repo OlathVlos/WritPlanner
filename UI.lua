@@ -66,7 +66,7 @@ local function Tooltip(owner, fn)
   owner:SetScript("OnLeave", GameTooltip_Hide)
 end
 
-local SRC_SHORT = { auctionator = "Auctionator", tsm = "TSM", goldscout = "GoldScout", scan = "WP scan", snapshot = "snapshot" }
+local SRC_SHORT = { auctionator = "Auctionator", tsm = "TSM", goldscout = "GoldScout", goldcapped = "Gold Capped", scan = "WP scan", snapshot = "snapshot" }
 local function WritTooltip(w, tt)
   tt:AddLine(w.name, 0.91, 0.74, 0.47)
   tt:AddLine(("%s%s|r  ·  +%d rep"):format(TIERC[w.tier] or "", w.tier, w.rep), 1, 1, 1)
@@ -1500,6 +1500,7 @@ srcBtn:SetScript("OnClick", function()
   end
   ns.dirty = true; ns.UpdateUI()
 end)
+srcBtn.autoNote = Text(G, "GameFontHighlightSmall"); srcBtn.autoNote:SetPoint("LEFT", srcBtn, "RIGHT", 10, 0)
 local srcInfo = Text(G, "GameFontDisableSmall"); srcInfo:SetPoint("TOPLEFT", 16, Row(30)); srcInfo:SetWidth(BW - 40); srcInfo:SetWordWrap(true)
 
 local function Check(label, get, set)
@@ -1550,7 +1551,7 @@ about:SetWidth(BW - 32)
 about:SetWordWrap(true)
 about:SetJustifyV("BOTTOM")
 about:SetText("Writ Planner only shows information: it never buys, posts, turns in or moves for you. " ..
-  "Prices: Auctionator, TradeSkillMaster, GoldScout (Blizzard Game Data API) when installed, otherwise " ..
+  "Prices: Auctionator, TradeSkillMaster, GoldScout (Blizzard Game Data API) or Gold Capped when installed, otherwise " ..
   (ns.SNAPSHOT and ("a bundled snapshot (" .. ns.SNAPSHOT .. ")") or "none (plans go by rep only)") .. ". Turn-in data: Questie (GPL-3.0). Commands: /writplan, /writplan reset.")
 
 local function ScanStatusText()
@@ -1573,7 +1574,9 @@ local function UpdateSettings()
   srcBtn:SetText(ns.SOURCE_LABEL[ns.db.source] or ns.db.source)
   local av = ns.SourcesAvailable()
   srcInfo:SetText("Installed: " .. (#av > 0 and table.concat(av, ", ") or (ns.SNAPSHOT and "none (using the bundled snapshot)" or "none: press Scan at the auction house, or install Auctionator, GoldScout or TSM")) ..
-    ". Auto uses GoldScout (hourly), then Auctionator (your last scan), then TSM, then Writ Planner's own scan" .. (ns.SNAPSHOT and ", then the snapshot." or "."))
+    ". Auto uses whichever was updated most recently: GoldScout, Gold Capped, Auctionator or Writ Planner's own scan, then TSM" .. (ns.SNAPSHOT and ", then the snapshot." or ".") ..
+    " If one has no price for an item, the next is used.")
+  srcBtn.autoNote:SetText((ns.db.source == "auto" and #av > 0) and ("Auto is using " .. (ns.SOURCE_LABEL[ns.UpdateAutoOrder()] or "?") .. " first") or "")
   cbMini:SetChecked(cbMini.get()); cbUnknown:SetChecked(cbUnknown.get()); cbAH:SetChecked(cbAH.get())
   scanStatus:SetText(ScanStatusText())
   scanBtn:SetEnabled(ns.Scan and ns.Scan.ahOpen and not ns.Scan:IsRunning())
@@ -1611,7 +1614,7 @@ local HELP = {
   { "x", "Example: a crate gives 10 Favor, its cheapest fill costs 2g and an empty crate costs 1g. I have the crates = 2g, or 0.20g per Favor. Buy crates on the AH = 3g, or 0.30g per Favor." },
   { "p", "Pick a reward or type a Favor goal, then press Plan Favor. If there aren't enough crates in your bags, switch to Buy crates on the AH or loot more." },
   { "s", "Good to know" },
-  { "p", "Writ Planner only shows information: you do the buying, flying and handing in. Prices come from GoldScout, Auctionator or TSM if you have them, or from Scan AH prices. The coloured level labels (Deadly, Risky, Even, Easy, Trivial) compare each turn-in zone with your level." },
+  { "p", "Writ Planner only shows information: you do the buying, flying and handing in. Prices come from GoldScout, Gold Capped, Auctionator or TSM if you have them (whichever was updated last), or from Scan AH prices. The coloured level labels (Deadly, Risky, Even, Easy, Trivial) compare each turn-in zone with your level." },
 }
 local Hp = pages.help
 local helpSF = CreateFrame("ScrollFrame", nil, Hp, "UIPanelScrollFrameTemplate")

@@ -8,6 +8,7 @@ It's the in-game companion to the Writ Run Planner web page.
 - **WoW Forever** (Interface 16001).
 - **At least one price addon, for live prices.** Any one is enough; with more than one installed, Writ Planner picks the freshest.
   - **GoldScout** (CurseForge project 1790110) with the GoldScout Companion app (prices refreshed about hourly from Blizzard's auction data)
+  - **Gold Capped** with its companion app (realm prices from its price file)
   - [Auctionator](https://www.curseforge.com/wow/addons/auctionator) (uses your own auction house scans: scan regularly)
   - [TradeSkillMaster](https://www.tradeskillmaster.com/) with the TSM desktop app (market values)
 
@@ -48,11 +49,14 @@ See [Requirements](#requirements) for the price addons it uses.
 | `/writplan errors` | Show problems Writ Planner has logged (`/writplan errors clear` empties the log) |
 
 ## Prices
-Auto mode uses the freshest data available:
-1. **GoldScout**, from the Blizzard Game Data API, roughly hourly.
-2. **Auctionator**, from your last scan.
-3. **TradeSkillMaster** market value.
-4. **Writ Planner's own scan** (lowest current buyouts from your last scan on this realm and faction).
+Auto mode uses whichever source was updated most recently:
+- **GoldScout**, from the Blizzard Game Data API (when its companion app is running).
+- **Gold Capped**, from its companion app's price file (through Gold Capped's read-only public API).
+- **Auctionator**, from your last scan.
+- **Writ Planner's own scan** (lowest current buyouts from your last scan on this realm and faction).
+- **TradeSkillMaster** market value comes after these, because it has no scan time.
+
+If the freshest source has no price for an item, the next one is used. Settings shows which source Auto is using first.
 You can pick one source in Settings; if it has no price for an item, the others are used.
 
 ## Blizzard policy and safety

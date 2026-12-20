@@ -136,9 +136,14 @@ local s = ns.db.scans["Realm1-Horde"]; print("scan log:", s.log[1]); assert(s.la
 ns.dirty = true; ns.Refresh()
 assert(not ns.repOnly and w.pItem == 350 and w.sItem == "scan", "scan used as price source")
 ns.ShowPage("settings"); ns.ShowPage("plan")
--- other addons win over scan
-GoldScoutPricesData = { markets = { ["X-Horde"] = { items = { [w.iid] = { 500, 1 } } } } }
-ns.Refresh(); assert(w.pItem == 500 and w.sItem == "goldscout"); GoldScoutPricesData = nil
+-- Auto uses the most recently updated source: GoldScout newer than our scan wins, older loses
+GoldScoutPricesData = { markets = { ["X-Horde"] = { snapshot = time() + 60, items = { [w.iid] = { 500, 1 } } } } }
+ns.Refresh(); assert(w.pItem == 500 and w.sItem == "goldscout", "newer GoldScout first")
+GoldScoutPricesData = { markets = { ["X-Horde"] = { snapshot = time() - 86400, items = { [w.iid] = { 500, 1 } } } } }
+ns.Refresh(); assert(w.pItem == 350 and w.sItem == "scan", "older GoldScout loses to a fresh scan")
+-- an item the fresh scan doesn't have still gets the older GoldScout price
+GoldScoutPricesData.markets["X-Horde"].items[w.wid] = nil
+GoldScoutPricesData = nil
 -- timeout path
 results, full = {}, false
 C_AuctionHouse.SendBrowseQuery = function() sent = sent + 1 end -- no reply

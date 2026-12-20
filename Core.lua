@@ -189,9 +189,9 @@ end
 ---------------------------------------------------------------------------
 -- Prices (copper). Auto order: GoldScout (hourly) -> Auctionator (your last scan) -> TSM -> bundled snapshot.
 ---------------------------------------------------------------------------
-ns.SOURCES = { "auto", "auctionator", "tsm", "goldscout", "scan", "snapshot" }
+ns.SOURCES = { "auto", "auctionator", "tsm", "goldscout", "goldcapped", "scan", "snapshot" }
 ns.SOURCE_LABEL = { auto = "Auto (best available)", auctionator = "Auctionator", tsm = "TradeSkillMaster",
-                    goldscout = "GoldScout", scan = "Writ Planner scan", snapshot = "Bundled snapshot" }
+                    goldscout = "GoldScout", goldcapped = "Gold Capped", scan = "Writ Planner scan", snapshot = "Bundled snapshot" }
 
 local function fromAuctionator(id)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
@@ -210,21 +210,26 @@ local function fromTSM(id)
   end
 end
 
-local gsMarket, gsMarketFaction, gsData
-local function fromGoldScout(id)
+local gsMarket, gsMarketFaction, gsData, gsTime
+local function pickGoldScoutMarket()
   local d = GoldScoutPricesData
   if type(d) ~= "table" or type(d.markets) ~= "table" then return end
   local fac = ns.PlayerFaction()
   if gsMarketFaction ~= fac or gsData ~= d then
-    gsMarket, gsMarketFaction, gsData = nil, fac, d
+    gsMarket, gsMarketFaction, gsData, gsTime = nil, fac, d, nil
     local suffix = "-" .. fac
     for key, m in pairs(d.markets) do
       if type(key) == "string" and key:sub(-#suffix) == suffix and type(m) == "table" and type(m.items) == "table" then
         gsMarket = m.items
+        gsTime = (type(m.snapshot) == "number" and m.snapshot) or (type(d.written) == "number" and d.written) or nil
         break
       end
     end
   end
+  return true
+end
+local function fromGoldScout(id)
+  if not pickGoldScoutMarket() then return end
   local e = gsMarket and gsMarket[id]
   if type(e) == "table" and type(e[1]) == "number" and e[1] > 0 then return e[1] end
 end
@@ -236,10 +241,78 @@ local function fromSnapshot(w, isWrit)
   if type(p) == "number" and p > 0 then return p end
 end
 
+-- Gold Capped, through its read-only public API: the cheapest listing on your realm at its last sync,
+-- else its realm market value. The second result carries when its price file was made.
+local gcTime
+local function goldCappedPrice(id, source)
+  local api = GoldCappedAPI
+  if type(api) ~= "table" or type(api.GetPrice) ~= "function" then return end
+  local ok, p, info = pcall(api.GetPrice, id, source)
+  if not ok then ns.LogError("Gold Capped price", p); return end
+  if type(info) == "table" and type(info.generatedAt) == "number" then gcTime = info.generatedAt end
+  if type(p) == "number" and p > 0 then return p end
+end
+local function fromGoldCapped(id)
+  return goldCappedPrice(id, "syncedmin") or goldCappedPrice(id, "realmvalue")
+end
+
 local function fromScan(id) if ns.FromScan then return (ns.FromScan(id)) end end
-local FETCH = { auctionator = fromAuctionator, tsm = fromTSM, goldscout = fromGoldScout, scan = fromScan }
--- freshest first; the built-in scan is last because the dedicated price addons track markets better
-local AUTO = { "goldscout", "auctionator", "tsm", "scan" }
+local FETCH = { auctionator = fromAuctionator, tsm = fromTSM, goldscout = fromGoldScout, goldcapped = fromGoldCapped, scan = fromScan }
+-- Auto order: the source with the most recent scan goes first, so you always get the newest prices.
+-- GoldScout's and Gold Capped's price files, your last Auctionator scan and Writ Planner's own scan carry a
+-- time; TSM doesn't, so it comes after them. With equal or unknown times the order is GoldScout, Gold Capped,
+-- Auctionator, TSM, own scan.
+local AUTO_DEFAULT = { "goldscout", "goldcapped", "auctionator", "tsm", "scan" }
+local AUTO = { "goldscout", "goldcapped", "auctionator", "tsm", "scan" }
+
+-- Time (unix) of your last Auctionator AH scan, or nil
+local function auctionatorTime()
+  if not (Auctionator and Auctionator.API and Auctionator.API.v1) then return end
+  local sv = AUCTIONATOR_SAVEDVARS
+  if type(sv) ~= "table" then return end
+  local a, b = sv.TimeOfLastReplicateScan, sv.TimeOfLastBrowseScan
+  a = type(a) == "number" and a or 0
+  b = type(b) == "number" and b or 0
+  local t = max(a, b)
+  if t > 0 then return t end
+end
+
+-- When each source was last scanned: { goldscout = t, goldcapped = t, auctionator = t, scan = t } (missing = unknown)
+function ns.PriceTimes()
+  local t = {}
+  pickGoldScoutMarket()
+  if gsMarket and gsTime then t.goldscout = gsTime end
+  t.auctionator = auctionatorTime()
+  if not gcTime and type(GoldCappedAPI) == "table" then -- learn the file time from any priced item
+    fromGoldCapped(2770) -- Copper Ore, always listed
+    for i = 1, min(#ns.list, 20) do
+      if gcTime then break end
+      fromGoldCapped(ns.list[i].iid)
+    end
+  end
+  t.goldcapped = (type(GoldCappedAPI) == "table") and gcTime or nil
+  if ns.ScanInfo then
+    local ok, st = pcall(ns.ScanInfo)
+    if ok and type(st) == "number" then t.scan = st end
+  end
+  return t
+end
+
+-- Picks the Auto order; called on each refresh. Returns the source Auto tries first.
+function ns.UpdateAutoOrder()
+  local t = ns.PriceTimes()
+  local rank = {}
+  for i, k in ipairs(AUTO_DEFAULT) do rank[k] = i end
+  wipe(AUTO)
+  for _, k in ipairs(AUTO_DEFAULT) do tinsert(AUTO, k) end
+  sort(AUTO, function(x, y)
+    local tx, ty = t[x], t[y]
+    if tx and ty and tx ~= ty then return tx > ty end
+    if (tx ~= nil) ~= (ty ~= nil) then return tx ~= nil end -- timed sources before untimed ones
+    return rank[x] < rank[y]
+  end)
+  return AUTO[1], t
+end
 
 -- Returns price, sourceKey
 function ns.Price(w, isWrit)
@@ -262,6 +335,7 @@ function ns.SourcesAvailable()
   if Auctionator and Auctionator.API and Auctionator.API.v1 then tinsert(t, "Auctionator") end
   if TSM_API and TSM_API.GetCustomPriceValue then tinsert(t, "TSM") end
   if type(GoldScoutPricesData) == "table" then tinsert(t, "GoldScout") end
+  if type(GoldCappedAPI) == "table" and type(GoldCappedAPI.GetPrice) == "function" then tinsert(t, "Gold Capped") end
   if ns.ScanInfo and ns.ScanInfo() then tinsert(t, "Writ Planner scan") end
   return t
 end
@@ -278,6 +352,7 @@ end
 
 function ns.Refresh()
   ns.repOnly = not ns.HasPrices() -- no prices anywhere: plan by rep only
+  ns.UpdateAutoOrder()
   local mode = ns.char and ns.char.mode or "both"
   local fac = ns.PlayerFaction()
   for _, w in ipairs(ns.list) do
@@ -463,12 +538,21 @@ function ns.ItemPrice(id, snap)
   return fallback()
 end
 
--- Listed quantity, from GoldScout when available (nil = unknown)
+-- Listed quantity (nil = unknown), from the freshest source that has one: GoldScout, Gold Capped or our own scan
 function ns.ListedQty(id)
-  fromGoldScout(id) -- makes sure the market table is picked
-  local e = gsMarket and gsMarket[id]
-  if type(e) == "table" and type(e[2]) == "number" then return e[2] end
-  if ns.FromScan then local _, q = ns.FromScan(id); return q end
+  for _, k in ipairs(AUTO) do
+    if k == "goldscout" then
+      fromGoldScout(id) -- makes sure the market table is picked
+      local e = gsMarket and gsMarket[id]
+      if type(e) == "table" and type(e[2]) == "number" then return e[2] end
+    elseif k == "goldcapped" then
+      local q = goldCappedPrice(id, "listed")
+      if q then return q end
+    elseif k == "scan" and ns.FromScan then
+      local _, q = ns.FromScan(id)
+      if q then return q end
+    end
+  end
 end
 
 local function bestFill(c, stock)
@@ -485,6 +569,7 @@ end
 ns.BestFill = bestFill
 
 function ns.RefreshFavor()
+  ns.UpdateAutoOrder()
   local L = ns.PlayerLevel()
   local stock = {}
   for _, c in ipairs(ns.crates) do

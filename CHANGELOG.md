@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.0.3 — 2026-12-14
+## 1.0.3 — 2026-12-20
+- Prices on **Auto** now come from whichever source was **updated most recently**: GoldScout, Gold Capped, Auctionator or Writ Planner's own scan (TSM comes after them, as it has no scan time). Before, GoldScout always went first, so if the GoldScout Companion app hadn't run for a few days you got old prices even after a fresh Auctionator scan. If the newest source has no price for an item, the next one is used. Settings shows which source Auto is using.
+- New price source: **Gold Capped** (read through its public API). Pick it in Settings or leave Auto to use it when it's the newest.
 - New **My crates** page (under My writs): lists the Waylaid Crates in your bags and bank, the Merchant's Favor they're worth, and the cheapest fill for each one. Materials you already have in your bags or bank count as free and are shared out between crates. Shows your Favor balance before and after, flags crates in the bank or above your level, and can send the materials you still need to Auctionator. Hover a crate for every fill option.
 - The **Writ Planner** button on the auction house now sits just above the window's top-right corner. It used to go at the end of the bottom tab row, where other addons' tabs (Gold Capped, TSM, Auctionator and others) could push it off screen or hide it.
 

@@ -474,3 +474,44 @@ SHOP = nil
 for k in pairs(BAGS) do BAGS[k] = nil end
 ns.dirty = true; ns.Refresh(); ns.RefreshFavor()
 print("MY CRATES PASSED")
+
+-- Freshest price source first (Auto)
+do
+  local w = ns.list[1]
+  local gsT = 1000000
+  TEST_PRICES.markets["Test-Horde"].snapshot = gsT; TEST_PRICES.markets["Test-Alliance"].snapshot = gsT
+  GoldScoutPricesData = { markets = TEST_PRICES.markets }  -- new table so the market is picked again
+  local gsPrice = GoldScoutPricesData.markets["Test-" .. ns.PlayerFaction()].items[w.iid][1]
+  Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(c, id) return 4242 end } } }
+  ns.db.source = "auto"
+  -- Auctionator scanned before GoldScout's file: GoldScout first
+  AUCTIONATOR_SAVEDVARS = { TimeOfLastReplicateScan = gsT - 100, TimeOfLastBrowseScan = gsT - 50 }
+  ns.Refresh(); assert(w.sItem == "goldscout" and w.pItem == gsPrice, "older Auctionator scan: GoldScout first")
+  -- Auctionator scanned after: Auctionator first
+  AUCTIONATOR_SAVEDVARS = { TimeOfLastReplicateScan = gsT - 100, TimeOfLastBrowseScan = gsT + 50 }
+  ns.Refresh(); assert(w.sItem == "auctionator" and w.pItem == 4242, "newer Auctionator scan first")
+  -- Gold Capped newest of all
+  GoldCappedAPI = { GetPrice = function(id, src)
+    if src == "syncedmin" then return 777, { generatedAt = gsT + 500 } end
+    if src == "listed" then return 12, { generatedAt = gsT + 500 } end
+    return nil, "no value" end }
+  ns.Refresh(); assert(w.sItem == "goldcapped" and w.pItem == 777, "newest Gold Capped first")
+  assert(ns.ListedQty(w.iid) == 12, "listed qty from the freshest source")
+  local first, t = ns.UpdateAutoOrder(); assert(first == "goldcapped" and t.goldscout == gsT and t.auctionator == gsT + 50)
+  -- Gold Capped without a price falls through to the next freshest (Auctionator)
+  GoldCappedAPI = { GetPrice = function(id, src) return nil, "no value" end }
+  ns.Refresh(); assert(w.sItem == "auctionator", "falls through to next freshest")
+  -- Gold Capped API errors are logged, not thrown
+  GoldCappedAPI = { GetPrice = function() error("boom") end }
+  ns.Refresh(); assert(w.sItem == "auctionator", "Gold Capped error ignored")
+  -- a chosen source still wins
+  ns.db.source = "goldscout"; ns.Refresh(); assert(w.sItem == "goldscout", "chosen source wins")
+  ns.db.source = "auto"
+  ns.ShowPage("settings")
+  GoldCappedAPI = nil; Auctionator = nil; AUCTIONATOR_SAVEDVARS = nil
+  TEST_PRICES.markets["Test-Horde"].snapshot = nil; TEST_PRICES.markets["Test-Alliance"].snapshot = nil
+  GoldScoutPricesData = TEST_PRICES
+  ns.Refresh(); assert(w.sItem == "goldscout")
+  if ns.db.errors then for i = #ns.db.errors, 1, -1 do if tostring(ns.db.errors[i].where):find("Gold Capped") then table.remove(ns.db.errors, i) end end end
+  print("FRESHEST SOURCE PASSED")
+end
